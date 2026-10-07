@@ -1,0 +1,7 @@
+# Test-only image. Production images use their own least-privilege Dockerfiles.
+FROM studio-vision-test-phase1:20261004-a7f2
+USER root
+COPY requirements-editor.lock requirements-segmentation.lock requirements-dev.lock /optional-deps/
+RUN python -m pip install --require-hashes --no-build-isolation -r /optional-deps/requirements-editor.lock \
+    && python -m pip install --require-hashes --no-build-isolation -r /optional-deps/requirements-segmentation.lock \
+    && python -m pip install --require-hashes -r /optional-deps/requirements-dev.lock

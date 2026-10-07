@@ -1,0 +1,11 @@
+# Enhancement uses the official Rust 0.5.6 binary and DeepFilterNet3 ONNX
+# archive, SHA verified. No Torch/NumPy downgrade or Python DeepFilter package.
+psutil==7.2.2
+
+# Diarization is a separate optional environment; local community-1 pack and
+# its CC-BY-4.0 manifest must be supplied after owner acceptance of the gate.
+# Proposed compatible baseline, not installed/locked transitively here:
+# pyannote.audio==4.0.7
+# torch==2.8.0+cpu
+# torchaudio==2.8.0+cpu
+# torchcodec==0.7.0

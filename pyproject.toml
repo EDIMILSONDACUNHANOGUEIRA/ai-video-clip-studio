@@ -1,0 +1,65 @@
+[build-system]
+requires = ["setuptools>=80,<83"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-video-clip-studio"
+version = "0.3.0"
+description = "Local-first video transcription, clip selection and versioned editing"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi>=0.116,<1",
+  "uvicorn>=0.35,<1",
+  "pydantic>=2.11,<3",
+  "pydantic-settings>=2.10,<3",
+  "SQLAlchemy>=2.0.43,<2.1",
+  "alembic>=1.16,<2",
+  "psycopg[binary]>=3.2,<4",
+  "celery[redis]>=5.5,<6",
+  "python-multipart>=0.0.20,<1",
+  "itsdangerous>=2.2,<3",
+  "faster-whisper>=1.2.1,<2",
+  "av>=11,<19",
+  "huggingface-hub>=0.34,<1",
+  "numpy>=2.2,<3",
+  "opencv-python-headless>=4.12,<5",
+  "httpx>=0.28,<1",
+  "yt-dlp[default]==2026.8.19",
+  # Imported only when STUDIO_STORAGE_BACKEND=s3 (S3, R2, B2, MinIO).
+  "boto3>=1.40,<2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.4,<10", "httpx>=0.28,<1", "ruff>=0.13,<1", "PyYAML>=6,<7", "moto[s3]>=5.1,<6"]
+
+[tool.setuptools.packages.find]
+include = ["backend*", "workers*", "storage*"]
+
+[tool.setuptools.package-data]
+"workers.captions" = ["fonts/*.ttf", "fonts/LICENSE*", "fonts/NOTICE*", "*.md", "NOTICE.txt"]
+"workers.reframing" = ["*.md", "NOTICE.txt"]
+"workers.advanced" = ["*LICENSE*.txt"]
+"workers.advanced.bytetrack" = ["LICENSE", "NOTICE.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+  "real_media: executes FFmpeg/ffprobe on synthetic media",
+  "postgres: requires a disposable PostgreSQL test database",
+  "queue: requires a disposable Redis and an actual Celery worker",
+  "asr_real: runs an actual local faster-whisper model on fictitious speech",
+  "llm_protocol: exercises HTTP protocols on a loopback server without actual model inference",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+# Preserve the reviewed ByteTrack adaptation and its upstream source identity.
+"workers/advanced/bytetrack/*.py" = ["I001", "UP004", "F401", "B905", "UP032", "E713"]

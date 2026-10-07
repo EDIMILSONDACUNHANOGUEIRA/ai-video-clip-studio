@@ -1,0 +1,5 @@
+# Real-ESRGAN x4 uses existing optional CPU Torch/NumPy/OpenCV/Psutil runtime.
+# No BasicSR, GFPGAN, facexlib, torchvision ops or Vulkan package is installed.
+# Minimal RRDB inference architecture vendored from BasicSR under Apache-2.0.
+torch==2.8.0+cpu
+psutil==7.2.2

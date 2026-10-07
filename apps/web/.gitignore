@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.pnpm-store/
+.pnpm-cache/
+.playwright-results/
+playwright-report/
+test-results/
+tsconfig.tsbuildinfo
+.env*
+!.env.example

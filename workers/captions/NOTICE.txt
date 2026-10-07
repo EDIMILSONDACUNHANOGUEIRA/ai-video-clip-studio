@@ -1,0 +1,8 @@
+Included unmodified fonts: DejaVu Sans and DejaVu Sans Bold, release 2.37.
+Source: https://github.com/dejavu-fonts/dejavu-fonts/releases/tag/version_2_37
+Archive: dejavu-fonts-ttf-2.37.zip
+Archive SHA256: 7576310b219e04159d35ff61dd4a4ec4cdba4f35c00e002a136f00e96a908b0a
+Official checksum: https://dejavu-fonts.github.io/Download.html
+The full Bitstream Vera / Arev / other incorporated notices and license terms
+are retained in fonts/LICENSE. DejaVu changes are in the public domain.
+Fonts are not modified and are supplied only as part of this software.

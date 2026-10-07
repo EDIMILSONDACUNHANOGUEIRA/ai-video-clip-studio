@@ -1,0 +1,2 @@
+# Optional ByteTrack association; the base worker already supplies NumPy.
+scipy==1.18.1

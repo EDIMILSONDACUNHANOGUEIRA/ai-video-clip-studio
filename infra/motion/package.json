@@ -1,0 +1,9 @@
+{
+  "name": "studio-motion-runtime",
+  "private": true,
+  "description": "Pinned HyperFrames runtime for the worker-motion image (Apache-2.0). No GSAP: templates use CSS keyframes.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "hyperframes": "0.8.117"
+  }
+}

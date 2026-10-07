@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR" data-composition-variables='[
+  {"id":"title","type":"string","label":"Título","default":"Título"},
+  {"id":"subtitle","type":"string","label":"Subtítulo","default":""},
+  {"id":"text_color","type":"color","label":"Cor do texto","default":"#FFFFFF"},
+  {"id":"accent_color","type":"color","label":"Cor de destaque","default":"#7C5CFF"}
+]'>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <!-- Studio lower third v1: an original composition. Text and colors arrive as typed
+         HyperFrames variables and are written with textContent; durations are numbers
+         substituted by the worker. No external URLs, scripts or fonts. -->
+    <style>
+      @font-face { font-family: "Studio Sans"; src: url("fonts/DejaVuSans.ttf") format("truetype"); font-weight: 400; }
+      @font-face { font-family: "Studio Sans"; src: url("fonts/DejaVuSans-Bold.ttf") format("truetype"); font-weight: 700; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: transparent; }
+      #root {
+        position: relative; width: 1080px; height: 1920px; overflow: hidden;
+        font-family: "Studio Sans", sans-serif;
+        --text: #FFFFFF; --accent: #7C5CFF;
+      }
+      /* Same safe area as the FFmpeg/ASS lower third: 70 px from the left, 300 px from the bottom. */
+      .card {
+        position: absolute; left: 70px; bottom: 300px; max-width: 940px;
+        display: flex; align-items: stretch;
+        animation: card-out 0.35s cubic-bezier(0.55, 0, 1, 0.45) __EXIT_DELAY_S__s both;
+      }
+      .bar {
+        width: 12px; background: var(--accent); transform-origin: center bottom;
+        animation: bar-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) 0s both;
+      }
+      .plate {
+        background: rgba(12, 12, 16, 0.78); padding: 26px 34px 28px 30px;
+        animation: plate-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+      }
+      .title {
+        color: var(--text); font-size: 52px; line-height: 1.12; font-weight: 700;
+        letter-spacing: -0.01em; overflow-wrap: anywhere;
+        animation: title-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
+      }
+      .subtitle {
+        color: var(--text); opacity: 0.86; font-size: 38px; line-height: 1.2; font-weight: 400;
+        margin-top: 10px; overflow-wrap: anywhere;
+        animation: subtitle-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) 0.45s both;
+      }
+      @keyframes bar-in { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+      @keyframes plate-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+      @keyframes title-in { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: translateX(0); } }
+      @keyframes subtitle-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 0.86; transform: translateY(0); } }
+      @keyframes card-out { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(-16px); } }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="lower-third" data-no-timeline data-start="0" data-duration="__DURATION_S__" data-width="1080" data-height="1920">
+      <div class="card" id="card">
+        <div class="bar"></div>
+        <div class="plate">
+          <p class="title" id="title"></p>
+          <p class="subtitle" id="subtitle"></p>
+        </div>
+      </div>
+    </div>
+    <script>
+      const values = window.__hyperframes.getVariables();
+      const root = document.getElementById("root");
+      document.getElementById("title").textContent = values.title;
+      const subtitle = document.getElementById("subtitle");
+      if (values.subtitle) {
+        subtitle.textContent = values.subtitle;
+      } else {
+        subtitle.remove();
+      }
+      root.style.setProperty("--text", values.text_color);
+      root.style.setProperty("--accent", values.accent_color);
+    </script>
+  </body>
+</html>

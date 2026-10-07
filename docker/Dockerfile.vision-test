@@ -1,0 +1,6 @@
+ARG STUDIO_VISION_RUNTIME_IMAGE
+FROM ${STUDIO_VISION_RUNTIME_IMAGE}
+USER root
+COPY requirements-dev.lock /app/requirements-dev.lock
+RUN python -m pip install --require-hashes -r /app/requirements-dev.lock
+USER 10001:10001

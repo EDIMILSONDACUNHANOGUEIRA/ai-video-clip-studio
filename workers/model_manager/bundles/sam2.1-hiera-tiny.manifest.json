@@ -1,0 +1,318 @@
+[
+  {
+    "url": "https://codeload.github.com/facebookresearch/sam2/zip/2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "sam2-official-source.zip",
+    "bytes": 55952852,
+    "sha256": "fe93082a71a885a427894b1eab76341768781b6b58a298a0717e03862097d137"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/LICENSE",
+    "bytes": 11357,
+    "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/LICENSE_cctorch",
+    "bytes": 1566,
+    "sha256": "687d4f65ffe399358b170e22572564a16689e496f85a79dc5385fccf6bbc9558"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/__init__.py",
+    "bytes": 395,
+    "sha256": "b87ca1e95cd54b81766e8c74acf0e937952639529e40d2b4088693286f49419e"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/automatic_mask_generator.py",
+    "bytes": 18461,
+    "sha256": "66df266dbe14412305ae3398f0ec1bb21b303a93216b102d767e6c4ee5d4c3d7"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/benchmark.py",
+    "bytes": 2811,
+    "sha256": "9b7a3506b88842ec09031fb7cd0fc1d3fed82e137ce06dbca10495e6c180dda9"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/build_sam.py",
+    "bytes": 6405,
+    "sha256": "856d64d71e44407401297b551884fb4cd1aba8082de0ff5fc60fac3dd42f094d"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/configs/sam2.1/sam2.1_hiera_b+.yaml",
+    "bytes": 3650,
+    "sha256": "37d6c56b07a7f8d08baaa314315c60dc3aabe2edc66cd92bac6d1ed50038e788"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/configs/sam2.1/sam2.1_hiera_l.yaml",
+    "bytes": 3798,
+    "sha256": "1dbd6cb6dfebeaf588c7006ee222c6efbfa9049a7ad472a3cdfb2f5d919e8107"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/configs/sam2.1/sam2.1_hiera_s.yaml",
+    "bytes": 3761,
+    "sha256": "0f36b91e86e58d06c87e42997166212468b88b98b60e4d816d5e4d4d088b6f55"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/configs/sam2.1/sam2.1_hiera_t.yaml",
+    "bytes": 3855,
+    "sha256": "f932eac1c6241e910031b2f000a81cd9f8a8d4896e2277ab5ffb721f378b188d"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/configs/sam2.1_training/sam2.1_hiera_b+_MOSE_finetune.yaml",
+    "bytes": 11256,
+    "sha256": "d96919e157527116c3a80c6ec961151bda98e5eb988ae4dd85be6e7efbd2b51f"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/configs/sam2/sam2_hiera_b+.yaml",
+    "bytes": 3548,
+    "sha256": "644d1a9aaa7e14183802246dee4f43627e067d77dd89f1f40d83657db18d038b"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/configs/sam2/sam2_hiera_l.yaml",
+    "bytes": 3696,
+    "sha256": "0ee9f2037fd98489212bb0b78a56f33ac82eb177cf5e52c88be3714cb84eea26"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/configs/sam2/sam2_hiera_s.yaml",
+    "bytes": 3659,
+    "sha256": "20e0ade957a4ab5e8138c93c346a8d8965c0b00d1a05fa0e79ce477985904188"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/configs/sam2/sam2_hiera_t.yaml",
+    "bytes": 3753,
+    "sha256": "33399c73cd13bbc3d0c1cea843fa2fc255fdb20139fe07f042743e046ac46b6b"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/modeling/__init__.py",
+    "bytes": 197,
+    "sha256": "34bd8069c54764e7b8d73a78905dbe6467140a2f73170875128f6ca4d8cdd0aa"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/modeling/backbones/__init__.py",
+    "bytes": 197,
+    "sha256": "34bd8069c54764e7b8d73a78905dbe6467140a2f73170875128f6ca4d8cdd0aa"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/modeling/backbones/hieradet.py",
+    "bytes": 10003,
+    "sha256": "03785581ca304d0451ae0df7a08ee0bf1e1dbe66fad285066e6b9ffc0d88d64f"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/modeling/backbones/image_encoder.py",
+    "bytes": 4706,
+    "sha256": "16eaad232220386f510ca8dfab8655e63699977149a4daf9ce9c6f374e6777a9"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/modeling/backbones/utils.py",
+    "bytes": 3007,
+    "sha256": "c4a0657db2a92bda2a7ff116cd4017f6b1c59af6408093d8874eb08a0df476ad"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/modeling/memory_attention.py",
+    "bytes": 5509,
+    "sha256": "07358cb7f58ec3788e88ff4e6415f8a9d628a3963529d6e2c915494a5347c8e2"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/modeling/memory_encoder.py",
+    "bytes": 5657,
+    "sha256": "73f7089ae5fdacdfcaaf3deca1ca6d9f84d89e7deb9cf97589622a9ef17ba42f"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/modeling/position_encoding.py",
+    "bytes": 8980,
+    "sha256": "b51404718c0d38f381293c8e5e00a15d129651b7f09b1158002d8974a30967b5"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/modeling/sam/__init__.py",
+    "bytes": 197,
+    "sha256": "34bd8069c54764e7b8d73a78905dbe6467140a2f73170875128f6ca4d8cdd0aa"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/modeling/sam/mask_decoder.py",
+    "bytes": 12657,
+    "sha256": "ca3523c58365574faddf1bfb54f374e4b4beba05127185ea2b17d22b916e099a"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/modeling/sam/prompt_encoder.py",
+    "bytes": 7541,
+    "sha256": "4965ccb4a4504aa4d7246b2ad66ffeacd2626415c86a261dc1c65ffd8ae1d40d"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/modeling/sam/transformer.py",
+    "bytes": 10761,
+    "sha256": "cda19052331e775190ce8b1159efcb828a4632d931a6d8bd4d47109f121782f1"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/modeling/sam2_base.py",
+    "bytes": 46983,
+    "sha256": "69a46b44e8625f509791352bd09beaafe589cd7d872721384e63d37f9fdc6e41"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/modeling/sam2_utils.py",
+    "bytes": 13173,
+    "sha256": "e35bbf13bc2e544a0272cd3f9539af38a752676ac3cd744be31cd8220afee804"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/sam2_hiera_b+.yaml",
+    "bytes": 31,
+    "sha256": "212887bd5b1d90c07a3439a911593ec6ec8a586cce0b12799f1ebec38bbe401d"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/sam2_hiera_l.yaml",
+    "bytes": 30,
+    "sha256": "0e313563f8f467c382c81192a0e2aff4624dda2b23218f1a78df30ebe4b4eb1a"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/sam2_hiera_s.yaml",
+    "bytes": 30,
+    "sha256": "6fff1ab952d4ff7bc4bf8bb480f6283bcf12a763057f5bb697b25151a20f7608"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/sam2_hiera_t.yaml",
+    "bytes": 30,
+    "sha256": "4ba0a249a1da9a6cc4070d47894808f206f67249d0c6fda21c6280af692dd77e"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/sam2_image_predictor.py",
+    "bytes": 19937,
+    "sha256": "f13e5f9d94e5c8d9d2c3622dab20c8f334c089ef2ee5ea8e199da7d332b029ba"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/sam2_video_predictor.py",
+    "bytes": 58921,
+    "sha256": "912555920a77f72ded07839efa33fcceecc79f3523abbec783f0be46ee2c55c2"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/sam2_video_predictor_legacy.py",
+    "bytes": 58777,
+    "sha256": "e0c054112f21bfa63620f2026c8bb2e0f4e284b138d09426a08d39f2e882c3f2"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/utils/__init__.py",
+    "bytes": 197,
+    "sha256": "34bd8069c54764e7b8d73a78905dbe6467140a2f73170875128f6ca4d8cdd0aa"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/utils/amg.py",
+    "bytes": 12842,
+    "sha256": "b7b33090e2af72e04dbb815c8f32aff41a4ed1abf9668f62b59f1bdd640ca5d8"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/utils/misc.py",
+    "bytes": 13090,
+    "sha256": "01600c01c161cd079d7106fb1d4da845cf91aa31ab2bcecaf8cb151b6d6d20a2"
+  },
+  {
+    "repository": "facebookresearch/sam2",
+    "commit": "2b90b9f5ceec907a1c18123530e92e794ad901a4",
+    "path": "source/sam2/utils/transforms.py",
+    "bytes": 4885,
+    "sha256": "ba3a64f4600c62f209206a6df3b40e3fcf133edae32fad658831bb0c2a6d1146"
+  },
+  {
+    "url": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/sam2.1_hiera_tiny.pt",
+    "path": "sam2.1_hiera_tiny.pt",
+    "bytes": 156008466,
+    "sha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69"
+  },
+  {
+    "url": "https://files.pythonhosted.org/packages/c6/50/e0edd38dcd63fb26a8547f13d28f7a008bc4a3fd4eb4ff030673f22ad41a/hydra_core-1.3.2-py3-none-any.whl",
+    "path": "wheels/hydra_core-1.3.2-py3-none-any.whl",
+    "bytes": 154547,
+    "sha256": "fa0238a9e31df3373b35b0bfb672c34cc92718d21f81311d8996a16de1141d8b"
+  },
+  {
+    "url": "https://files.pythonhosted.org/packages/e3/94/1843518e420fa3ed6919835845df698c7e27e183cb997394e4a670973a65/omegaconf-2.3.0-py3-none-any.whl",
+    "path": "wheels/omegaconf-2.3.0-py3-none-any.whl",
+    "bytes": 79500,
+    "sha256": "7b4df175cdb08ba400f45cae3bdcae7ba8365db4d165fc65fd04b050ab63b46b"
+  },
+  {
+    "url": "https://files.pythonhosted.org/packages/3e/38/7859ff46355f76f8d19459005ca000b6e7012f2f1ca597746cbcd1fbfe5e/antlr4-python3-runtime-4.9.3.tar.gz",
+    "path": "wheels/antlr4-python3-runtime-4.9.3.tar.gz",
+    "bytes": 117034,
+    "sha256": "f224469b4168294902bb1efa80a8bf7855f24c99aef99cbefc1bcd3cce77881b"
+  },
+  {
+    "url": "https://files.pythonhosted.org/packages/39/e7/979fd14e75008623df31ba70d6bb144700f68feadcea042021c06a05bf82/scipy-1.18.1-cp312-cp312-win_amd64.whl",
+    "path": "wheels/scipy-1.18.1-cp312-cp312-win_amd64.whl",
+    "bytes": 36658278,
+    "sha256": "5e4d44984abc0020154ea81b247adeddcc3ac5527b975ff798bd1ba0adc513c2"
+  }
+]

@@ -1,0 +1,6 @@
+# worker-motion role (docs/SERVICE_SPLIT.md): a Celery consumer that renders HyperFrames
+# overlays. No database driver, media pipeline, ASR or vision packages. Pins equal requirements.lock.
+celery[redis]
+pydantic
+pydantic-settings
+boto3

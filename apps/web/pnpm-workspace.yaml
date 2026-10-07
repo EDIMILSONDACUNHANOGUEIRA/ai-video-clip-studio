@@ -1,0 +1,8 @@
+minimumReleaseAgeExclude:
+  - '@types/node@26.6.4'
+storeDir: '${STUDIO_PNPM_STORE_DIR:-.pnpm-store}'
+cacheDir: '${STUDIO_PNPM_CACHE_DIR:-.pnpm-cache}'
+ignoreScripts: true
+engineStrict: true
+verifyDepsBeforeRun: false
+updateNotifier: false

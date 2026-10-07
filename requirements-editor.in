@@ -1,0 +1,3 @@
+# Optional CPU color management / native timeline exchange. No models or adapters.
+opencolorio==2.6.0
+opentimelineio==0.18.1

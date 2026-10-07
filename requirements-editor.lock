@@ -1,0 +1,9 @@
+# CPython 3.12 x86_64 Linux/Windows; official PyPI wheels verified on 2026-10-04.
+# Separate optional dependency set: does not upgrade NumPy or baseline packages.
+opencolorio==2.6.0 \
+    --hash=sha256:d023bb26f0a2e85997ea8e86e3e9a8fa43fd632fe26734732159bc6c3da5915f \
+    --hash=sha256:a012ebd9bec55a7994870de6231a46a486476b527c5cb5c3b0c4d66bd34965fa \
+    --hash=sha256:89fd094448a0cacc8998fcc8e3631f3721548c106c592aad90bd8cbaf1165d5d
+opentimelineio==0.18.1 \
+    --hash=sha256:8f0924f818b496cf771612d489082bdb83f42b6bd97ed06589dd2e2c086742c9 \
+    --hash=sha256:f59a24d0be0b1efd70657214c5ef193ee37f5b88948ad603c31218fd910bdd36

@@ -1,0 +1,4 @@
+# Shared CUDA base of worker-gpu and comfy (docs/GPU_WORKER.md): installed as the identical first
+# layer of both images, so Docker stores PyTorch/CUDA once. PyTorch 2.8.0, CUDA 12.8 wheels.
+torch==2.8.0+cu128
+torchvision==0.23.0+cu128

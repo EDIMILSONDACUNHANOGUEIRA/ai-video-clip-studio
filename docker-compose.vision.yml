@@ -1,0 +1,46 @@
+# Optional CPU visual worker. Use after preparing the three hash-pinned models.
+# Read docs/ADVANCED_EDITOR_ARCHITECTURE.md before enabling on another network.
+services:
+  worker:
+    build:
+      args:
+        STUDIO_INSTALL_VISION_DEPS: "true"
+    environment:
+      STUDIO_OPENCLIP_ENABLED: ${STUDIO_OPENCLIP_ENABLED:-false}
+      STUDIO_OPENCLIP_MODEL_PATH: /visual-models/openclip.safetensors
+      STUDIO_OPENCLIP_MODEL_SHA256: ${STUDIO_OPENCLIP_MODEL_SHA256:?Prepare visual model hashes}
+      STUDIO_MEDIAPIPE_ENABLED: ${STUDIO_MEDIAPIPE_ENABLED:-true}
+      STUDIO_MEDIAPIPE_FACE_MODEL_PATH: /visual-models/face.tflite
+      STUDIO_MEDIAPIPE_FACE_MODEL_SHA256: ${STUDIO_MEDIAPIPE_FACE_MODEL_SHA256:?Prepare face model hash}
+      STUDIO_MEDIAPIPE_POSE_MODEL_PATH: /visual-models/pose.task
+      STUDIO_MEDIAPIPE_POSE_MODEL_SHA256: ${STUDIO_MEDIAPIPE_POSE_MODEL_SHA256:?Prepare pose model hash}
+      STUDIO_VISUAL_ANALYSIS_TIMEOUT_SECONDS: 30
+      STUDIO_VISUAL_CPU_THREADS: 2
+      STUDIO_VISUAL_OFFLINE_VERIFIED: "true"
+      OMP_NUM_THREADS: 2
+      MKL_NUM_THREADS: 2
+    volumes:
+      - type: bind
+        source: ${STUDIO_VISUAL_MODELS_HOST_PATH:?Prepare a local visual model directory}
+        target: /visual-models
+        read_only: true
+        bind:
+          create_host_path: false
+    # This flag is valid only with the internal network from docker-compose.yml.
+    # Never attach studio_access / studio_download to this worker.
+    networks: [studio_private]
+    mem_limit: 3g
+    cpus: 2.0
+  # The GPU worker runs OpenCLIP from the same verified local model (profile "gpu").
+  worker_gpu:
+    environment:
+      STUDIO_OPENCLIP_ENABLED: ${STUDIO_OPENCLIP_ENABLED:-false}
+      STUDIO_OPENCLIP_MODEL_PATH: /visual-models/openclip.safetensors
+      STUDIO_OPENCLIP_MODEL_SHA256: ${STUDIO_OPENCLIP_MODEL_SHA256:?Prepare visual model hashes}
+    volumes:
+      - type: bind
+        source: ${STUDIO_VISUAL_MODELS_HOST_PATH:?Prepare a local visual model directory}
+        target: /visual-models
+        read_only: true
+        bind:
+          create_host_path: false

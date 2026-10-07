@@ -1,0 +1,15 @@
+# Optional Linux CPU worker supplement. The base requirements.lock stays unchanged.
+# MediaPipe wheel is hash-pinned separately: its cv2 distribution dependency is
+# fulfilled by the existing headless cv2 API, verified by the offline real probes.
+open-clip-torch==3.3.0
+torch==2.8.0+cpu
+torchvision==0.23.0+cpu
+timm==1.0.30
+safetensors==0.8.0
+pillow==12.3.0
+psutil==7.2.2
+absl-py~=2.3
+flatbuffers~=25.9
+sounddevice~=0.5
+matplotlib>=3.10,<4
+certifi

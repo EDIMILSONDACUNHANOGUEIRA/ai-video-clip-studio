@@ -1,0 +1,5 @@
+# Optional CPython 3.12 Linux x86_64 / Windows x86_64, installed after base.
+# Existing official wheels verified using the SAM2 dependency manifest.
+scipy==1.18.1 \
+    --hash=sha256:f55fa87b6c612ecd6b058f167c53231b1d14e412efe361d3d6e38b3631c73218 \
+    --hash=sha256:5e4d44984abc0020154ea81b247adeddcc3ac5527b975ff798bd1ba0adc513c2

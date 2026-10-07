@@ -1,0 +1,15 @@
+# The named build context must contain only verified official CPU runtime files.
+# docker build --build-context ollama_cpu=<verified-runtime-directory> -f docker/Dockerfile.ollama-cpu .
+FROM python:3.12.15-slim-bookworm@sha256:54c85f3c47607a77f32adec749d3c81d1348bf25833671f512b26a9b6d778cb3
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates libstdc++6 libgomp1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 studio \
+    && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin studio
+COPY --from=ollama_cpu /bin/ollama /usr/local/bin/ollama
+COPY --from=ollama_cpu /lib/ollama /usr/local/lib/ollama
+RUN chmod 0555 /usr/local/bin/ollama /usr/local/lib/ollama/llama-server
+ENV OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 OLLAMA_MODELS=/models/ollama HOME=/tmp/ollama-home
+USER 10001:10001
+ENTRYPOINT ["/usr/local/bin/ollama"]
+CMD ["serve"]

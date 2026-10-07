@@ -1,0 +1,80 @@
+# Verified local bundles only. Combine with docker-compose.vision.yml.
+x-professional: &professional
+  STUDIO_DEEPFILTER_ENABLED: ${STUDIO_DEEPFILTER_ENABLED:-false}
+  STUDIO_AUDIO_OFFLINE_VERIFIED: "true"
+  STUDIO_DEEPFILTER_BINARY_PATH: ${STUDIO_DEEPFILTER_BINARY_PATH:-/professional/audio/deep-filter-linux}
+  STUDIO_DEEPFILTER_BINARY_SHA256: ${STUDIO_DEEPFILTER_BINARY_SHA256:?Verify the audio runtime}
+  STUDIO_DEEPFILTER_MODEL_PATH: ${STUDIO_DEEPFILTER_MODEL_PATH:-/professional/audio/DeepFilterNet3_onnx.tar.gz}
+  STUDIO_DEEPFILTER_MODEL_SHA256: ${STUDIO_DEEPFILTER_MODEL_SHA256:?Verify the audio model}
+  STUDIO_DIARIZATION_ENABLED: "false"
+  STUDIO_ADVANCED_OFFLINE_VERIFIED: "true"
+  STUDIO_ADVANCED_TRACKING_ENABLED: "true"
+  STUDIO_SAM2_ENABLED: ${STUDIO_SAM2_ENABLED:-false}
+  STUDIO_SAM2_OFFLINE_GUARD: "true"
+  STUDIO_SAM2_MODEL_PATH: /professional/sam2/sam2.1_hiera_tiny.pt
+  STUDIO_SAM2_MODEL_SHA256: ${STUDIO_SAM2_MODEL_SHA256:?Verify the SAM2 model}
+  STUDIO_SAM2_SOURCE_ROOT: /professional/sam2/source
+  STUDIO_SAM2_SOURCE_MANIFEST_SHA256: ${STUDIO_SAM2_SOURCE_MANIFEST_SHA256:?Verify the SAM2 source bundle}
+  STUDIO_SAM2_TIMEOUT_SECONDS: 30
+  STUDIO_SAM2_THREADS: 2
+  STUDIO_SAM2_MAX_MEMORY_MB: 2048
+  STUDIO_REALESRGAN_ENABLED: ${STUDIO_REALESRGAN_ENABLED:-false}
+  STUDIO_REALESRGAN_MODEL_PATH: /professional/restoration/RealESRGAN_x4plus.pth
+  STUDIO_REALESRGAN_MODEL_SHA256: ${STUDIO_REALESRGAN_MODEL_SHA256:?Verify the restoration model}
+  STUDIO_RESTORATION_TIMEOUT_SECONDS: 120
+  STUDIO_RIFE_ENABLED: ${STUDIO_RIFE_ENABLED:-false}
+  STUDIO_RIFE_BINARY_PATH: /professional/rife/rife_linux/rife-ncnn-vulkan
+  STUDIO_RIFE_BINARY_SHA256: ${STUDIO_RIFE_BINARY_SHA256:?Verify the interpolation runtime}
+  STUDIO_RIFE_MODEL_DIRECTORY: /professional/rife/rife-v4.6
+  STUDIO_ADVANCED_VIDEO_TIMEOUT_SECONDS: 120
+
+services:
+  api:
+    build:
+      args:
+        STUDIO_INSTALL_EDITOR_DEPS: "true"
+    environment: *professional
+  worker:
+    build:
+      args:
+        STUDIO_INSTALL_EDITOR_DEPS: "true"
+        STUDIO_INSTALL_PROFESSIONAL_DEPS: "true"
+    environment: *professional
+    volumes:
+      - type: bind
+        source: ${STUDIO_AUDIO_RUNTIME_HOST_PATH:?Verify the audio directory}
+        target: /professional/audio
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${STUDIO_SAM2_BUNDLE_HOST_PATH:?Verify the SAM2 directory}
+        target: /professional/sam2
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${STUDIO_RESTORATION_MODELS_HOST_PATH:?Verify the restoration directory}
+        target: /professional/restoration
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${STUDIO_RIFE_MODELS_HOST_PATH:?Verify the interpolation directory}
+        target: /professional/rife
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [studio_private]
+    mem_limit: 3g
+    cpus: 2.0
+  # The GPU worker runs SAM2 and Real-ESRGAN from the same verified bundles (profile "gpu").
+  worker_gpu:
+    environment: *professional
+    volumes:
+      - type: bind
+        source: ${STUDIO_SAM2_BUNDLE_HOST_PATH:?Verify the SAM2 directory}
+        target: /professional/sam2
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${STUDIO_RESTORATION_MODELS_HOST_PATH:?Verify the restoration directory}
+        target: /professional/restoration
+        read_only: true
+        bind: {create_host_path: false}

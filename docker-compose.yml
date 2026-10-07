@@ -1,0 +1,527 @@
+name: ai-video-clip-studio
+
+x-studio-environment: &studio-environment
+  # docs/CLOUD_MODE.md: "local" keeps this installation as it is.
+  STUDIO_DEPLOYMENT_MODE: ${STUDIO_DEPLOYMENT_MODE:-local}
+  STUDIO_REGISTRATION_MODE: ${STUDIO_REGISTRATION_MODE:-closed}
+  STUDIO_DEFAULT_PLAN: ${STUDIO_DEFAULT_PLAN:-free}
+  STUDIO_DATABASE_URL: ${STUDIO_DATABASE_URL:?Run scripts/setup_local.py to create .env}
+  STUDIO_REDIS_URL: ${STUDIO_REDIS_URL:?Redis URL is required}
+  STUDIO_LOCAL_API_TOKEN: ${STUDIO_LOCAL_API_TOKEN:?Local API token is required}
+  STUDIO_SESSION_SECRET: ${STUDIO_SESSION_SECRET:?Session secret is required}
+  STUDIO_LOCAL_USER_ID: ${STUDIO_LOCAL_USER_ID:?Local user UUID is required}
+  STUDIO_STORAGE_ROOT: /var/lib/studio/media
+  STUDIO_ALLOWED_HOSTS: '${STUDIO_ALLOWED_HOSTS:?Allowed hosts JSON is required}'
+  STUDIO_ALLOWED_ORIGINS: '${STUDIO_ALLOWED_ORIGINS:?Allowed origins JSON is required}'
+  STUDIO_FFMPEG_PATH: /usr/bin/ffmpeg
+  STUDIO_FFPROBE_PATH: /usr/bin/ffprobe
+  STUDIO_ASR_MODEL_PATH: /models/tiny
+  STUDIO_ASR_CPU_THREADS: ${STUDIO_ASR_CPU_THREADS:-2}
+  STUDIO_MEDIA_TIMEOUT_SECONDS: ${STUDIO_MEDIA_TIMEOUT_SECONDS:-300}
+  STUDIO_MEDIA_PREPARATION_TIMEOUT_SECONDS: ${STUDIO_MEDIA_PREPARATION_TIMEOUT_SECONDS:-1800}
+  STUDIO_MEDIA_CPU_THREADS: ${STUDIO_MEDIA_CPU_THREADS:-2}
+  STUDIO_ASR_TIMEOUT_SECONDS: ${STUDIO_ASR_TIMEOUT_SECONDS:-180}
+  STUDIO_ANALYSIS_TIMEOUT_SECONDS: ${STUDIO_ANALYSIS_TIMEOUT_SECONDS:-120}
+  STUDIO_RENDER_TIMEOUT_SECONDS: ${STUDIO_RENDER_TIMEOUT_SECONDS:-300}
+  STUDIO_JOB_TIMEOUT_SECONDS: ${STUDIO_JOB_TIMEOUT_SECONDS:-3600}
+  STUDIO_DOWNLOAD_TIMEOUT_SECONDS: ${STUDIO_DOWNLOAD_TIMEOUT_SECONDS:-600}
+  STUDIO_DOWNLOAD_SOCKET_TIMEOUT: ${STUDIO_DOWNLOAD_SOCKET_TIMEOUT:-15}
+  STUDIO_DOWNLOAD_NODE_PATH: /usr/local/bin/node
+  STUDIO_REALTIME_ENABLED: ${STUDIO_REALTIME_ENABLED:-true}
+  STUDIO_REALTIME_RESYNC_SECONDS: ${STUDIO_REALTIME_RESYNC_SECONDS:-15}
+  STUDIO_REALTIME_MAX_CONNECTIONS: ${STUDIO_REALTIME_MAX_CONNECTIONS:-32}
+  STUDIO_BROKER_VISIBILITY_TIMEOUT: ${STUDIO_BROKER_VISIBILITY_TIMEOUT:-7200}
+  STUDIO_LLM_PROVIDER: ${STUDIO_LLM_PROVIDER:-disabled}
+  STUDIO_OLLAMA_URL: http://127.0.0.1:11434
+  STUDIO_LLM_BASE_URL: ${STUDIO_LLM_BASE_URL:-http://127.0.0.1:11434/v1}
+  STUDIO_LLM_MODEL: ${STUDIO_LLM_MODEL:-}
+  STUDIO_AI_EDITOR_ENABLED: ${STUDIO_AI_EDITOR_ENABLED:-true}
+  STUDIO_DIRECTOR_OLLAMA_ENABLED: ${STUDIO_DIRECTOR_OLLAMA_ENABLED:-false}
+  STUDIO_DIRECTOR_OLLAMA_MODEL: ${STUDIO_DIRECTOR_OLLAMA_MODEL:-}
+  STUDIO_DIRECTOR_TIMEOUT_SECONDS: ${STUDIO_DIRECTOR_TIMEOUT_SECONDS:-120}
+  STUDIO_DIRECTOR_OUTPUT_TOKENS: ${STUDIO_DIRECTOR_OUTPUT_TOKENS:-256}
+  STUDIO_DIRECTOR_CPU_THREADS: ${STUDIO_DIRECTOR_CPU_THREADS:-2}
+  STUDIO_SFX_LIBRARY_ROOT: /app/assets/sfx
+  STUDIO_PEXELS_ENABLED: ${STUDIO_PEXELS_ENABLED:-false}
+  STUDIO_FREESOUND_ENABLED: ${STUDIO_FREESOUND_ENABLED:-false}
+  STUDIO_ELEVENLABS_ENABLED: ${STUDIO_ELEVENLABS_ENABLED:-false}
+  STUDIO_ELEVENLABS_LICENSE_CONFIRMED: ${STUDIO_ELEVENLABS_LICENSE_CONFIRMED:-false}
+  STUDIO_ASSET_MAX_BYTES: ${STUDIO_ASSET_MAX_BYTES:-33554432}
+  STUDIO_ASSET_CACHE_MAX_ITEMS: ${STUDIO_ASSET_CACHE_MAX_ITEMS:-40}
+  STUDIO_ASSET_CACHE_MAX_BYTES: ${STUDIO_ASSET_CACHE_MAX_BYTES:-268435456}
+  STUDIO_ASSET_TIMEOUT_SECONDS: ${STUDIO_ASSET_TIMEOUT_SECONDS:-60}
+  # Animated lower third through the optional worker_motion (profile "motion"); FFmpeg fallback.
+  STUDIO_MOTION_ENABLED: ${STUDIO_MOTION_ENABLED:-false}
+  STUDIO_MOTION_WAIT_SECONDS: ${STUDIO_MOTION_WAIT_SECONDS:-120}
+  STUDIO_MUSIC_VALIDATION_WAIT_SECONDS: ${STUDIO_MUSIC_VALIDATION_WAIT_SECONDS:-45}
+  # Optional GPU worker (profile "gpu") and ComfyUI (profile "comfy"); CPU paths are the fallback.
+  STUDIO_GPU_OFFLOAD_ENABLED: ${STUDIO_GPU_OFFLOAD_ENABLED:-false}
+  STUDIO_GENERATIVE_ENABLED: ${STUDIO_GENERATIVE_ENABLED:-false}
+  STUDIO_GENERATIVE_PROVIDERS: '${STUDIO_GENERATIVE_PROVIDERS:-[]}'
+  STUDIO_COMFY_URL: http://comfy:8188
+  STUDIO_GENERATIVE_TIMEOUT_SECONDS: ${STUDIO_GENERATIVE_TIMEOUT_SECONDS:-900}
+  HF_HUB_OFFLINE: "1"
+  TRANSFORMERS_OFFLINE: "1"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+      args:
+        STUDIO_INSTALL_TEST_DEPS: ${STUDIO_INSTALL_TEST_DEPS:-false}
+    environment:
+      <<: *studio-environment
+      TMPDIR: /var/lib/studio/uploads
+    volumes:
+      - studio_media:/var/lib/studio/media
+      - studio_upload_tmp:/var/lib/studio/uploads
+    networks: [studio_private]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    mem_limit: 1g
+    cpus: 1.0
+
+  worker:
+    build:
+      context: .
+      dockerfile: infra/docker/worker-cpu.Dockerfile
+    environment: *studio-environment
+    volumes:
+      - studio_media:/var/lib/studio/media
+      - type: bind
+        source: ${STUDIO_ASR_MODEL_HOST_PATH:-./models-cache/tiny}
+        target: /models/tiny
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${STUDIO_SFX_LIBRARY_HOST_PATH:-./assets/sfx}
+        target: /app/assets/sfx
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [studio_private]
+    depends_on:
+      api:
+        condition: service_healthy
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 120s
+    mem_limit: 2g
+    cpus: 2.0
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/web.Dockerfile
+    environment:
+      STUDIO_API_URL: http://api:8000
+      STUDIO_DEPLOYMENT_MODE: ${STUDIO_DEPLOYMENT_MODE:-local}
+      STUDIO_WEB_ALLOWED_ORIGINS: '${STUDIO_WEB_ALLOWED_ORIGINS-["http://localhost:3000","http://127.0.0.1:3000"]}'
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      NEXT_TELEMETRY_DISABLED: "1"
+    networks: [studio_private]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/', {signal: AbortSignal.timeout(3000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    mem_limit: 512m
+    cpus: 1.0
+
+  io_worker:
+    build:
+      context: .
+      dockerfile: infra/docker/worker-cpu.Dockerfile
+    environment: *studio-environment
+    # Role cpu-light: queue "cpu-light" plus the pre-split name "io_light" (workers/queue.py).
+    command: [python, -m, workers.serve, cpu-light]
+    network_mode: "service:worker"
+    volumes:
+      - studio_media:/var/lib/studio/media
+      - type: bind
+        source: ${STUDIO_ASR_MODEL_HOST_PATH:-./models-cache/tiny}
+        target: /models/tiny
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      worker:
+        condition: service_started
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 120s
+    mem_limit: 1g
+    cpus: 1.0
+
+  download_worker:
+    build:
+      context: .
+      dockerfile: infra/docker/worker-io.Dockerfile
+    environment:
+      <<: *studio-environment
+      STUDIO_PEXELS_API_KEY: ${STUDIO_PEXELS_API_KEY:-}
+      STUDIO_FREESOUND_API_KEY: ${STUDIO_FREESOUND_API_KEY:-}
+      STUDIO_ELEVENLABS_API_KEY: ${STUDIO_ELEVENLABS_API_KEY:-}
+    volumes:
+      - studio_media:/var/lib/studio/media
+    networks: [studio_private, studio_download]
+    depends_on:
+      api:
+        condition: service_healthy
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=128m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 60s
+    mem_limit: 1g
+    cpus: 1.0
+
+  gateway:
+    build:
+      context: .
+      dockerfile: infra/docker/gateway.Dockerfile
+    ports:
+      - "127.0.0.1:3000:8080"
+      - "127.0.0.1:8000:8081"
+    networks: [studio_access, studio_private]
+    depends_on:
+      api:
+        condition: service_healthy
+        restart: true
+      web:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ && wget -q -O /dev/null http://127.0.0.1:8081/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    mem_limit: 64m
+    cpus: 0.5
+
+  # Optional (profile "motion"): HyperFrames renders the animated brand lower third.
+  # No database credentials, internal network only; renders fall back to FFmpeg without it.
+  worker_motion:
+    profiles: [motion]
+    build:
+      context: .
+      dockerfile: infra/docker/worker-motion.Dockerfile
+    environment:
+      STUDIO_DEPLOYMENT_MODE: ${STUDIO_DEPLOYMENT_MODE:-local}
+      STUDIO_REDIS_URL: ${STUDIO_REDIS_URL:?Redis URL is required}
+      STUDIO_STORAGE_ROOT: /var/lib/studio/media
+      STUDIO_BROKER_VISIBILITY_TIMEOUT: ${STUDIO_BROKER_VISIBILITY_TIMEOUT:-7200}
+      STUDIO_MOTION_RENDER_TIMEOUT_SECONDS: ${STUDIO_MOTION_RENDER_TIMEOUT_SECONDS:-180}
+    volumes:
+      - studio_media:/var/lib/studio/media
+    networks: [studio_private]
+    depends_on:
+      redis:
+        condition: service_healthy
+    init: true
+    read_only: true
+    # HyperFrames refuses to render with under 1 GiB free in its temp dir; usage stays small.
+    tmpfs: ["/tmp:size=3g,mode=1777"]
+    shm_size: 512m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 60s
+    mem_limit: 2g
+    cpus: 2.0
+
+  # Optional (profile "gpu"): SAM2, Real-ESRGAN and OpenCLIP children on an NVIDIA GPU.
+  # No database credentials or storage; the CPU children stay the fallback (docs/GPU_WORKER.md).
+  worker_gpu:
+    profiles: [gpu]
+    build:
+      context: .
+      dockerfile: infra/docker/worker-gpu.Dockerfile
+    environment:
+      STUDIO_DEPLOYMENT_MODE: ${STUDIO_DEPLOYMENT_MODE:-local}
+      STUDIO_REDIS_URL: ${STUDIO_REDIS_URL:?Redis URL is required}
+      STUDIO_BROKER_VISIBILITY_TIMEOUT: ${STUDIO_BROKER_VISIBILITY_TIMEOUT:-7200}
+      STUDIO_GPU_OPERATION_TIMEOUT_SECONDS: ${STUDIO_GPU_OPERATION_TIMEOUT_SECONDS:-60}
+      # Disposable kernel caches survive restarts in this service's own volume (docs/MODELS.md).
+      CUDA_CACHE_PATH: /cache/cuda
+      TRITON_CACHE_DIR: /cache/triton
+      TORCH_HOME: /cache/torch
+      HF_HOME: /cache/huggingface
+    volumes:
+      - studio_cache_gpu:/cache
+    networks: [studio_private]
+    depends_on:
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=1g,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 60s
+    mem_limit: 4g
+    cpus: 2.0
+
+  # Optional (profile "comfy"): ComfyUI for the approved generative workflows, offline, models
+  # read-only (docs/GENERATIVE_COMFYUI.md). Each provider is enabled separately in the .env.
+  comfy:
+    profiles: [comfy]
+    build:
+      context: .
+      dockerfile: infra/docker/comfy.Dockerfile
+    environment:
+      CUDA_CACHE_PATH: /cache/cuda
+      TRITON_CACHE_DIR: /cache/triton
+      TORCH_HOME: /cache/torch
+      HF_HOME: /cache/huggingface
+    volumes:
+      - type: bind
+        source: ${STUDIO_MODELS_HOST_PATH:-./models-cache}/comfy
+        target: /models/comfy
+        read_only: true
+        bind:
+          create_host_path: false
+      - studio_cache_comfy:/cache
+    networks: [studio_private]
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8188/system_stats', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 60s
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=4g,mode=1777"]
+    shm_size: 1g
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    mem_limit: 10g
+    cpus: 4.0
+
+  # Model manager (docs/MODELS.md): inventory of the models root and the confirmed install,
+  # verify, uninstall and cache jobs. The only service that writes to the models root; downloads
+  # come only from the catalog's pinned HTTPS sources and are checked by SHA-256 before placement.
+  # No database credentials, no user media. API image, role "models".
+  model_manager:
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+    command: [python, -m, workers.serve, models]
+    environment:
+      # Also set for `docker exec` diagnostics (the API image has no role of its own).
+      STUDIO_WORKER_ROLE: models
+      STUDIO_DEPLOYMENT_MODE: ${STUDIO_DEPLOYMENT_MODE:-local}
+      STUDIO_REDIS_URL: ${STUDIO_REDIS_URL:?Redis URL is required}
+      STUDIO_MODELS_ROOT: /models
+      STUDIO_CACHE_ROOT: /cache
+    volumes:
+      - type: bind
+        source: ${STUDIO_MODELS_HOST_PATH:-./models-cache}
+        target: /models
+        bind:
+          create_host_path: false
+      - studio_cache_models:/cache/models
+      - studio_cache_gpu:/cache/gpu
+      - studio_cache_comfy:/cache/comfy
+    # Downloads need the internet network; it reaches Redis through the private one.
+    networks: [studio_private, studio_download]
+    depends_on:
+      redis:
+        condition: service_healthy
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    mem_limit: 512m
+    cpus: 1.0
+
+  # Generative jobs (profile "comfy"): frame → ComfyUI → normalized asset; worker-cpu image.
+  worker_generative:
+    profiles: [comfy]
+    build:
+      context: .
+      dockerfile: infra/docker/worker-cpu.Dockerfile
+    command: [python, -m, workers.serve, generative]
+    environment: *studio-environment
+    volumes:
+      - studio_media:/var/lib/studio/media
+    networks: [studio_private]
+    depends_on:
+      api:
+        condition: service_healthy
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 60s
+    mem_limit: 1g
+    cpus: 1.0
+
+  # Explicit local-only opt-in. Sharing worker's network namespace makes the
+  # strict numeric-loopback adapter usable without permitting DNS/remote URLs.
+  ollama:
+    profiles: [llm]
+    image: ${STUDIO_OLLAMA_IMAGE:-ollama/ollama:0.35.1@sha256:292ee7945dfc3d5840a181f3ab86fedb1e66703e02c8af98b50f4da56b7e278c}
+    user: "10001:10001"
+    network_mode: "service:worker"
+    depends_on:
+      worker:
+        condition: service_started
+    environment:
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_MODELS: /models/ollama
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_CONTEXT_LENGTH: "4096"
+      HOME: /tmp/ollama-home
+    command: [serve]
+    volumes:
+      - type: bind
+        source: ${STUDIO_OLLAMA_MODELS_HOST_PATH:-./models-cache/ollama}
+        target: /models/ollama
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    mem_limit: 4g
+    cpus: 2.0
+
+  postgres:
+    image: postgres:17.11-alpine3.23@sha256:9ea644da56f1a82283b173fa38a316636fe7c538991a8ae41998cd3765434991
+    user: postgres
+    environment:
+      POSTGRES_USER: ${STUDIO_POSTGRES_USER:?Postgres user is required}
+      POSTGRES_DB: ${STUDIO_POSTGRES_DB:?Postgres database is required}
+      POSTGRES_PASSWORD: ${STUDIO_POSTGRES_PASSWORD:?Postgres password is required}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - studio_postgres:/var/lib/postgresql/data
+    networks: [studio_private]
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 60s
+    mem_limit: 512m
+    cpus: 1.0
+
+  redis:
+    image: redis:7.2.16-alpine3.21@sha256:29e8589c3f9ba699b5f7aa4b3c7733c58852a3626439e619aa0ee78de08c6ca0
+    user: redis
+    environment:
+      STUDIO_REDIS_PASSWORD: ${STUDIO_REDIS_PASSWORD:?Redis password is required}
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        printf 'bind 0.0.0.0\nprotected-mode yes\nport 6379\nrequirepass %s\ndir /data\nsave ""\nappendonly yes\nappendfsync everysec\nmaxmemory 192mb\nmaxmemory-policy noeviction\n' "$$STUDIO_REDIS_PASSWORD" > /tmp/studio-redis.conf
+        exec redis-server /tmp/studio-redis.conf
+    volumes:
+      - studio_redis:/data
+    networks: [studio_private]
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$STUDIO_REDIS_PASSWORD" redis-cli --no-auth-warning -h 127.0.0.1 ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    mem_limit: 256m
+    cpus: 0.5
+
+networks:
+  studio_access:
+  studio_download:
+  studio_private:
+    internal: true
+
+volumes:
+  studio_media:
+  studio_upload_tmp:
+  studio_postgres:
+  studio_redis:
+  # Disposable caches, one per service (docs/MODELS.md); the model manager can clean them.
+  studio_cache_models:
+  studio_cache_gpu:
+  studio_cache_comfy:

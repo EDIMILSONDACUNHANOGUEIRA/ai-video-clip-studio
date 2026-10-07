@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "id": "soft_impact",
+      "file": "deterministic_safe_soft_impact.wav",
+      "sha256": "dcb5837b1e70fc7f0d3931797ab26c34dd4fbe28ef59b2d8550ca5c1097c47e4",
+      "author": "ClipStudio local synthesizer",
+      "origin": "Original procedural integer DSP generated locally by scripts/prepare_sfx.py (studio-sfx-v1)",
+      "license": "owned",
+      "authorization_declared": true
+    },
+    {
+      "id": "click",
+      "file": "deterministic_safe_click.wav",
+      "sha256": "bf7d4d41ebff6b1a485905164d37851c5624b65cbd193647fd809fd7a967d614",
+      "author": "ClipStudio local synthesizer",
+      "origin": "Original procedural integer DSP generated locally by scripts/prepare_sfx.py (studio-sfx-v1)",
+      "license": "owned",
+      "authorization_declared": true
+    },
+    {
+      "id": "whoosh",
+      "file": "deterministic_safe_whoosh.wav",
+      "sha256": "431286e1e007d79c49607dd1523b26b51da8dac74e25e1e119cacc986c82cc79",
+      "author": "ClipStudio local synthesizer",
+      "origin": "Original procedural integer DSP generated locally by scripts/prepare_sfx.py (studio-sfx-v1)",
+      "license": "owned",
+      "authorization_declared": true
+    }
+  ]
+}

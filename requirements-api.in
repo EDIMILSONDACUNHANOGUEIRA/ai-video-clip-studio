@@ -1,0 +1,14 @@
+# API role (docs/SERVICE_SPLIT.md): no FFmpeg, ASR, vision, media decoding or download stack.
+# Compiled with requirements.lock as constraint, so every pin equals the worker's.
+fastapi
+uvicorn
+pydantic
+pydantic-settings
+SQLAlchemy
+alembic
+psycopg[binary]
+celery[redis]
+python-multipart
+itsdangerous
+httpx
+boto3

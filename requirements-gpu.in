@@ -1,0 +1,19 @@
+# worker-gpu role (docs/GPU_WORKER.md): the SAM2, Real-ESRGAN and OpenCLIP child processes on CUDA.
+# PyTorch 2.8.0 CUDA 12.8 wheels; every other pin equals requirements(-vision|-segmentation).lock.
+torch==2.8.0+cu128
+torchvision==0.23.0+cu128
+open-clip-torch
+timm
+numpy
+pillow
+psutil
+pyyaml
+tqdm
+opencv-python-headless
+hydra-core
+omegaconf
+iopath
+portalocker
+celery[redis]
+pydantic
+pydantic-settings
