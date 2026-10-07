@@ -132,7 +132,7 @@ class SpecializedEditingAgents:
             "audio": AudioAgent().assess(understanding),
             "pacing": PacingAgent().assess(understanding, plan.profile),
             "reframe": {
-                "method": "existing_verified_haar_motion_center",
+                "method": "existing_verified_haar_face_hold",
                 "speaker_identity_available": False,
                 "object_tracking_available": False,
             },

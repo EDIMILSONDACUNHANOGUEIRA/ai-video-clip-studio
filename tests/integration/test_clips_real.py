@@ -132,7 +132,7 @@ def test_manual_full_trajectory_is_actually_rendered_and_source_is_immutable(run
     runner.decode(Path(result["path"]))
 
 
-def test_haar_model_is_verified_and_motion_fallback_produces_used_trajectory(runner, tmp_path):
+def test_haar_model_is_verified_and_moving_object_without_face_does_not_steer_crop(runner, tmp_path):
     pytest.importorskip("cv2", reason="OpenCV ausente; detector e tracking reais não executados.")
     source = _fixture(runner, tmp_path / "motion.mp4", moving=True)
     result = ClipRenderer(runner).render_clip(
@@ -141,11 +141,10 @@ def test_haar_model_is_verified_and_motion_fallback_produces_used_trajectory(run
     track = result["crop_track"]
     assert track["model_sha256"] == MODEL_SHA256
     assert 2 <= track["analyzed_frames"] <= 48
-    assert track["face_frames"] == 0 and track["motion_frames"] > 0
-    assert "NO_FACE_DETECTED_MOTION_OR_CENTER_USED" in track["warnings"]
-    assert max(p["x"] for p in track["keyframes"]) - min(p["x"] for p in track["keyframes"]) > 0.35
-    centers = [_red_center(_frame(runner, result["path"], t))[0] for t in (0.5, 1.5, 2.7)]
-    assert all(25 < x < 245 for x in centers)  # Smoothing can lag, but ROI stays in frame.
+    assert track["face_frames"] == 0 and track["motion_frames"] == 0
+    assert "NO_FACE_DETECTED_CENTER_USED" in track["warnings"]
+    # A moving object without a face must not pull the crop away from the center.
+    assert all(abs(p["x"] - 0.5) < 0.01 for p in track["keyframes"])
     assert not any("FACE_MODEL_UNVERIFIED" in warning for warning in track["warnings"])
 
 
@@ -322,7 +321,7 @@ def test_auto_samples_respect_nonzero_source_origin(runner, tmp_path):
     metadata = MediaProbe(runner).inspect(source)
     plan = ReframePlanner(runner, max_frames=6).plan(source, metadata, start_us=0, end_us=2_500_000)
     assert plan["analyzed_frames"] == 6
-    assert plan["motion_frames"] > 0
+    assert plan["motion_frames"] == 0
     assert "REFRAME_SAMPLE_MISSING_CENTER_FALLBACK" not in plan["warnings"]
 
 
@@ -410,4 +409,4 @@ def test_public_domain_local_face_fixture_detects_tracks_and_renders(runner, tmp
         assert len(faces) >= 1
         face = max(faces, key=lambda bounds: int(bounds[2]) * int(bounds[3]))
         assert 45 < face[0] + face[2] / 2 < 225
-    assert "NO_FACE_DETECTED_MOTION_OR_CENTER_USED" not in track["warnings"]
+    assert "NO_FACE_DETECTED_CENTER_USED" not in track["warnings"]

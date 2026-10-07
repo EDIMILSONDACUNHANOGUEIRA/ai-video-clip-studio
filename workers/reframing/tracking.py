@@ -1,4 +1,4 @@
-"""Haar/motion trajectory planning; no client-supplied FFmpeg expressions."""
+"""Face-following trajectory planning; no client-supplied FFmpeg expressions."""
 
 from __future__ import annotations
 
@@ -11,6 +11,42 @@ from workers.rendering.media import FFmpegRunner, MediaAbort, MediaError, Progre
 MODEL_SHA256 = "0f7d4527844eb514d4a4948e822da90fbb16a34a0bbbbc6adc6498747a5aafb0"
 MODEL_NAME = "haarcascade_frontalface_default.xml"
 MAX_KEYFRAMES = 64
+DETECT_SIDE = 480  # Longest side of the grayscale frame given to the face detector.
+HOLD_US = 2_500_000  # Keep framing on the last face this long when detection drops out.
+RETURN_SPEED = 0.05  # Normalized units per second drifting back to center after the hold.
+DEAD_ZONE = (0.03, 0.04)  # Face movement below this is noise, not a reason to move the crop.
+
+
+def follow_step(
+    previous_xy: tuple[float, float],
+    face_xy: tuple[float, float] | None,
+    *,
+    elapsed_s: float,
+    since_face_us: int | None,
+    scene_reset: bool,
+) -> tuple[float, float]:
+    """Next crop center. Only a face moves the crop toward a new place.
+
+    Loose motion (a waving hand, a passing object) never steers the crop. When the
+    face is lost the crop holds, then eases back to center instead of jumping.
+    """
+    if scene_reset:
+        return face_xy if face_xy is not None else (0.5, 0.5)
+    if face_xy is None:
+        if since_face_us is not None and since_face_us <= HOLD_US:
+            return previous_xy
+        step = RETURN_SPEED * max(0.0, elapsed_s)
+        return tuple(
+            previous_xy[a] + max(-step, min(step, 0.5 - previous_xy[a])) for a in (0, 1)
+        )
+    if all(abs(face_xy[a] - previous_xy[a]) <= DEAD_ZONE[a] for a in (0, 1)):
+        return previous_xy
+    smooth = tuple(previous_xy[a] + 0.65 * (face_xy[a] - previous_xy[a]) for a in (0, 1))
+    maximum = max(0.05, min(0.4, elapsed_s * 0.7))
+    xy = tuple(
+        previous_xy[a] + max(-maximum, min(maximum, smooth[a] - previous_xy[a])) for a in (0, 1)
+    )
+    return (max(0.0, min(1.0, xy[0])), max(0.0, min(1.0, xy[1])))
 
 
 def _invalid() -> MediaError:
@@ -116,7 +152,7 @@ def crop_filter(plan: dict) -> str:
 
 
 class ReframePlanner:
-    def __init__(self, runner: FFmpegRunner, *, max_frames: int = 48):
+    def __init__(self, runner: FFmpegRunner, *, max_frames: int = 64):
         if (
             not isinstance(max_frames, int)
             or isinstance(max_frames, bool)
@@ -136,15 +172,15 @@ class ReframePlanner:
         try:
             contents = model.read_bytes()
         except OSError:
-            return cv2, np, None, "FACE_MODEL_UNAVAILABLE_MOTION_FALLBACK"
+            return cv2, np, None, "FACE_MODEL_UNAVAILABLE_CENTER_FALLBACK"
         if (
             hashlib.sha256(contents).hexdigest() != MODEL_SHA256
             or b"Intel License Agreement" not in contents[:5000]
         ):
-            return cv2, np, None, "FACE_MODEL_UNVERIFIED_MOTION_FALLBACK"
+            return cv2, np, None, "FACE_MODEL_UNVERIFIED_CENTER_FALLBACK"
         detector = cv2.CascadeClassifier(str(model))
         if detector.empty():
-            return cv2, np, None, "FACE_MODEL_INVALID_MOTION_FALLBACK"
+            return cv2, np, None, "FACE_MODEL_INVALID_CENTER_FALLBACK"
         return cv2, np, detector, None
 
     def plan(
@@ -199,9 +235,9 @@ class ReframePlanner:
         width *= float(sar[0]) / float(sar[1]) if len(sar) == 2 and sar[0] != "0" else 1
         if abs(metadata.get("rotation_degrees", 0)) % 180 == 90:
             width, height = height, width
-        ratio = min(320 / width, 320 / height)
+        ratio = min(DETECT_SIDE / width, DETECT_SIDE / height)
         target_width, target_height = max(24, round(width * ratio)), max(24, round(height * ratio))
-        count = min(self.max_frames, max(2, math.ceil(duration / 500_000) + 1))
+        count = min(self.max_frames, max(2, math.ceil(duration / 400_000) + 1))
         last_time = max(0, duration - 100_000)
         sample_times = sorted({round(i * last_time / (count - 1)) for i in range(count)})
         points, previous_frame, previous_xy = (
@@ -210,6 +246,7 @@ class ReframePlanner:
             (options["keyframes"][0]["x"], options["keyframes"][0]["y"]),
         )
         face_frames = motion_frames = resets = 0
+        last_face_us = first_face_index = None
         for index, relative_us in enumerate(sample_times):
             self.runner._remaining_timeout()
             absolute_us = start_us + relative_us + metadata["canonical_origin_us"]
@@ -252,7 +289,9 @@ class ReframePlanner:
                 resets += 1
                 previous_xy = (0.5, 0.5)
             faces = (
-                detector.detectMultiScale(frame, scaleFactor=1.1, minNeighbors=4, minSize=(24, 24))
+                detector.detectMultiScale(
+                    cv2.equalizeHist(frame), scaleFactor=1.1, minNeighbors=4, minSize=(24, 24)
+                )
                 if detector is not None
                 else []
             )
@@ -271,29 +310,21 @@ class ReframePlanner:
                     (float(face[1]) + float(face[3]) / 2) / target_height,
                 )
                 face_frames += 1
-            elif previous_frame is not None and not scene_reset:
-                # Motion focus uses the current foreground among pixels that changed;
-                # this avoids averaging a moving object's old and new positions.
-                difference = cv2.absdiff(frame, previous_frame)
-                weight = np.where(difference > 18, frame.astype(np.float64), 0)
-                total = float(weight.sum())
-                if total > target_width * target_height * 0.5:
-                    ys, xs = np.indices(frame.shape)
-                    xy = (
-                        float((weight * xs).sum()) / total / target_width,
-                        float((weight * ys).sum()) / total / target_height,
-                    )
-                    motion_frames += 1
-            if xy is None:
-                # Short gaps hold framing before returning gently to center.
-                xy = previous_xy if points and index < 3 else (0.5, 0.5)
+                last_face_us = relative_us
+                if first_face_index is None:
+                    first_face_index = len(points)
+            # Motion is deliberately ignored: a moving hand must not steer the crop.
             elapsed = (relative_us - points[-1]["time_us"]) / 1e6 if points else 0
-            if points and not scene_reset:
-                smooth = tuple(previous_xy[a] + 0.65 * (xy[a] - previous_xy[a]) for a in (0, 1))
-                maximum = max(0.05, min(0.4, elapsed * 0.7))
-                xy = tuple(
-                    previous_xy[a] + max(-maximum, min(maximum, smooth[a] - previous_xy[a]))
-                    for a in (0, 1)
+            if not points:
+                # Nothing to smooth against yet: start directly on the first face seen.
+                xy = xy if xy is not None else previous_xy
+            else:
+                xy = follow_step(
+                    previous_xy,
+                    xy,
+                    elapsed_s=elapsed,
+                    since_face_us=None if last_face_us is None else relative_us - last_face_us,
+                    scene_reset=scene_reset,
                 )
             xy = (max(0, min(1, xy[0])), max(0, min(1, xy[1])))
             points.append(
@@ -323,16 +354,20 @@ class ReframePlanner:
         if not points:
             points = options["keyframes"]
         if not face_frames:
-            warnings.append("NO_FACE_DETECTED_MOTION_OR_CENTER_USED")
-        # The first valid motion result can initialize a static scene's framing.
-        # Scene resets remain explicit and do not interpolate through a cut.
-        if len(points) > 1 and not points[1]["scene_reset"] and not face_frames and motion_frames:
-            points[0] = {**points[0], "x": points[1]["x"], "y": points[1]["y"]}
+            warnings.append("NO_FACE_DETECTED_CENTER_USED")
+        elif first_face_index:
+            # Frames before the first face start already on it, so the crop does not
+            # glide in from the center. Back-fill stops at the first scene cut.
+            first = points[first_face_index]
+            for i in range(first_face_index):
+                if points[i]["scene_reset"] and i:
+                    break
+                points[i] = {**points[i], "x": first["x"], "y": first["y"]}
         return {
             **options,
             "mode": "track",
             "keyframes": points,
-            "method": "haar_motion_center",
+            "method": "haar_face_hold",
             "analyzed_frames": analyzed_frames,
             "face_frames": face_frames,
             "motion_frames": motion_frames,
