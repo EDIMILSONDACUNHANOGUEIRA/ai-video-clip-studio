@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -190,6 +190,12 @@ class Settings(BaseSettings):
     @property
     def is_cloud(self) -> bool:
         return self.deployment_mode == "cloud"
+
+    @field_validator("public_base_url", "turnstile_site_key", "turnstile_secret_key", mode="before")
+    @classmethod
+    def empty_is_unset(cls, value):
+        # Compose passes unset optional variables as empty strings.
+        return None if isinstance(value, str) and not value.strip() else value
 
     @property
     def captcha_enabled(self) -> bool:

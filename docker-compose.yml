@@ -5,6 +5,11 @@ x-studio-environment: &studio-environment
   STUDIO_DEPLOYMENT_MODE: ${STUDIO_DEPLOYMENT_MODE:-local}
   STUDIO_REGISTRATION_MODE: ${STUDIO_REGISTRATION_MODE:-closed}
   STUDIO_DEFAULT_PLAN: ${STUDIO_DEFAULT_PLAN:-free}
+  # Account emails and CAPTCHA (docs/ACCOUNTS.md); the SMTP and Turnstile secrets are passed only to
+  # the services that use them (mailer, api).
+  STUDIO_EMAIL_ENABLED: ${STUDIO_EMAIL_ENABLED:-false}
+  STUDIO_PUBLIC_BASE_URL: ${STUDIO_PUBLIC_BASE_URL:-}
+  STUDIO_TURNSTILE_SITE_KEY: ${STUDIO_TURNSTILE_SITE_KEY:-}
   STUDIO_DATABASE_URL: ${STUDIO_DATABASE_URL:?Run scripts/setup_local.py to create .env}
   STUDIO_REDIS_URL: ${STUDIO_REDIS_URL:?Redis URL is required}
   STUDIO_LOCAL_API_TOKEN: ${STUDIO_LOCAL_API_TOKEN:?Local API token is required}
@@ -76,6 +81,9 @@ services:
     environment:
       <<: *studio-environment
       TMPDIR: /var/lib/studio/uploads
+      STUDIO_TURNSTILE_SECRET_KEY: ${STUDIO_TURNSTILE_SECRET_KEY:-}
+      # Reached only through the gateway and the web server, which overwrite X-Studio-Client-Ip.
+      STUDIO_TRUST_PROXY_CLIENT_IP: "true"
     volumes:
       - studio_media:/var/lib/studio/media
       - studio_upload_tmp:/var/lib/studio/uploads
@@ -142,6 +150,8 @@ services:
       STUDIO_API_URL: http://api:8000
       STUDIO_DEPLOYMENT_MODE: ${STUDIO_DEPLOYMENT_MODE:-local}
       STUDIO_WEB_ALLOWED_ORIGINS: '${STUDIO_WEB_ALLOWED_ORIGINS-["http://localhost:3000","http://127.0.0.1:3000"]}'
+      STUDIO_STORAGE_PUBLIC_ORIGINS: '${STUDIO_STORAGE_PUBLIC_ORIGINS:-}'
+      STUDIO_TURNSTILE_SITE_KEY: ${STUDIO_TURNSTILE_SITE_KEY:-}
       PORT: "3000"
       HOSTNAME: 0.0.0.0
       NEXT_TELEMETRY_DISABLED: "1"
@@ -394,6 +404,57 @@ services:
     mem_limit: 512m
     cpus: 1.0
 
+  # Account emails (profile "mail", docs/ACCOUNTS.md). The only service with the SMTP credentials;
+  # no database or storage credentials. Outbound network for the SMTP server (Resend in production).
+  mailer:
+    profiles: [mail]
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+    command: [python, -m, workers.serve, mail]
+    environment:
+      STUDIO_WORKER_ROLE: mail
+      STUDIO_DEPLOYMENT_MODE: ${STUDIO_DEPLOYMENT_MODE:-local}
+      STUDIO_REDIS_URL: ${STUDIO_REDIS_URL:?Redis URL is required}
+      STUDIO_SMTP_HOST: ${STUDIO_SMTP_HOST:-smtp.resend.com}
+      STUDIO_SMTP_PORT: ${STUDIO_SMTP_PORT:-465}
+      STUDIO_SMTP_SECURITY: ${STUDIO_SMTP_SECURITY:-ssl}
+      STUDIO_SMTP_USERNAME: ${STUDIO_SMTP_USERNAME:-resend}
+      STUDIO_SMTP_PASSWORD: ${STUDIO_SMTP_PASSWORD:-}
+      STUDIO_MAIL_FROM: ${STUDIO_MAIL_FROM:-}
+      STUDIO_PUBLIC_BASE_URL: ${STUDIO_PUBLIC_BASE_URL:-}
+    networks: [studio_private, studio_mail]
+    depends_on:
+      redis:
+        condition: service_healthy
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    mem_limit: 256m
+    cpus: 0.5
+
+  # Tests only (profile "mailtest"): catches every email; inbox at http://127.0.0.1:8025. Point the
+  # mailer at it with STUDIO_SMTP_HOST=mailpit, STUDIO_SMTP_PORT=1025, STUDIO_SMTP_SECURITY=none.
+  # The digest is the linux/amd64 image of v1.31.2.
+  mailpit:
+    profiles: [mailtest]
+    image: axllent/mailpit:v1.31.2@sha256:45e5823c8e8f4b948f62e7fac4558490b36992e25f4a8e9e8a8647eecba35624
+    environment:
+      MP_MAX_MESSAGES: "500"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks: [studio_private, studio_access]
+    read_only: true
+    tmpfs: ["/data:size=64m"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.5
+
   # Generative jobs (profile "comfy"): frame → ComfyUI → normalized asset; worker-cpu image.
   worker_generative:
     profiles: [comfy]
@@ -514,6 +575,8 @@ services:
 networks:
   studio_access:
   studio_download:
+  # Outbound only for the mailer's SMTP connection.
+  studio_mail:
   studio_private:
     internal: true
 

@@ -50,6 +50,31 @@ def client_ip(request, settings) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def request_limits(request, *checks: tuple[str, str], strict: bool = False) -> None:
+    """Applies limits from a route (uploads, imports): one short Redis connection per request."""
+    state = request.app.state
+    settings = state.settings
+    if not settings.is_cloud:
+        return
+    factory = getattr(state, "redis_factory", None)
+    try:
+        if factory is not None:
+            client = factory()
+        else:
+            from redis import Redis
+
+            client = Redis.from_url(settings.redis_url.get_secret_value(), socket_connect_timeout=2, socket_timeout=2)
+    except Exception:  # noqa: BLE001
+        if strict:
+            raise DomainError(*UNAVAILABLE) from None
+        return
+    try:
+        for name, identity in checks:
+            hit(client, settings, name, identity, strict=strict)
+    finally:
+        client.close()
+
+
 def hit(redis, settings, name: str, identity: str, *, strict: bool = True) -> None:
     if not settings.is_cloud:
         return

@@ -1,0 +1,10 @@
+# Cloud mode additions (docs/CLOUD_MODE.md, docs/ACCOUNTS.md), on top of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.cloud.yml --profile mail up -d
+# The API confirms CAPTCHA answers with Cloudflare (one outbound HTTPS request per form), so it also
+# joins an outbound network. Everything else stays as in docker-compose.yml.
+services:
+  api:
+    networks: [studio_private, studio_egress]
+
+networks:
+  studio_egress:

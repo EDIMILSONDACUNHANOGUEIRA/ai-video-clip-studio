@@ -68,7 +68,10 @@ def register_upload_routes(app, sessions, storage, settings, video_view):
         }
 
     @app.post("/v1/uploads/presign", status_code=201)
-    def presign(body: PresignUpload, owner: UUID = Depends(current_user)):
+    def presign(body: PresignUpload, request: Request, owner: UUID = Depends(current_user)):
+        from backend.services.rate_limit import request_limits
+
+        request_limits(request, ("upload_account", str(owner)))
         if not body.authorized:
             raise DomainError("AUTHORIZATION_REQUIRED", "Confirme a autorização para processar o vídeo.", 422)
         if body.size > settings.max_upload_bytes:

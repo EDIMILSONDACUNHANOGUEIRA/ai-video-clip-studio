@@ -35,7 +35,7 @@ from backend.core.observability import configure_logging
 from backend.core.settings import Settings
 from backend.models import JobEvent, JobStep, MediaArtifact, ProcessingJob, Project, User, Video
 from backend.schemas.api import ProcessingCreate, ProjectCreate, SessionCreate
-from backend.services import quotas
+from backend.services import quotas, rate_limit
 from backend.services.account_lifecycle import AccountPurger
 from backend.services.auto_edit import AutoEditCoordinator, auto_edit_view
 from backend.services.dispatcher import OutboxDispatcher
@@ -289,10 +289,12 @@ def create_app(
     @app.post("/v1/projects/{project_id}/videos", status_code=201)
     def upload(
         project_id: UUID,
+        request: Request,
         file: UploadFile = File(...),
         authorized: bool = Form(...),
         owner: UUID = Depends(current_user),
     ):
+        rate_limit.request_limits(request, ("upload_account", str(owner)))
         if not authorized:
             raise DomainError(
                 "AUTHORIZATION_REQUIRED", "Confirme a autorização para processar o vídeo.", 422
@@ -351,9 +353,12 @@ def create_app(
     def import_video(
         project_id: UUID,
         body: VideoImport,
+        request: Request,
         idempotency_key: str = Header(..., alias="Idempotency-Key"),
         owner: UUID = Depends(current_user),
     ):
+        rate_limit.request_limits(request, ("import_account", str(owner)),
+                                  ("import_ip", rate_limit.client_ip(request, settings)))
         if not settings.video_imports_enabled:
             raise DomainError("VIDEO_IMPORTS_DISABLED", "A importação por link está desativada.", 409)
         if not body.authorized:
