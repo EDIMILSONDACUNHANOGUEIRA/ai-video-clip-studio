@@ -181,6 +181,10 @@ class Settings(BaseSettings):
     asset_timeout_seconds: int = Field(default=60, ge=5, le=180)
     download_timeout_seconds: int = Field(default=600, ge=10, le=3600)
     video_imports_enabled: bool = True
+    # Isolated link downloads (docs/SECURITY.md): yt-dlp runs in the download_fetcher container,
+    # which has no database, broker or storage credentials. Unset keeps today's in-worker download.
+    download_fetcher_url: str | None = Field(default=None, max_length=200)
+    download_fetcher_token: SecretStr | None = None
     download_socket_timeout: int = Field(default=15, ge=3, le=60)
     download_node_path: str = "node"
     realtime_enabled: bool = True
@@ -191,7 +195,8 @@ class Settings(BaseSettings):
     def is_cloud(self) -> bool:
         return self.deployment_mode == "cloud"
 
-    @field_validator("public_base_url", "turnstile_site_key", "turnstile_secret_key", mode="before")
+    @field_validator("public_base_url", "turnstile_site_key", "turnstile_secret_key", "download_fetcher_url",
+                     "download_fetcher_token", mode="before")
     @classmethod
     def empty_is_unset(cls, value):
         # Compose passes unset optional variables as empty strings.
@@ -243,6 +248,14 @@ class Settings(BaseSettings):
             raise ValueError("Explicit allowed hosts are required")
         if not self.allowed_origins or "*" in self.allowed_origins:
             raise ValueError("Explicit allowed origins are required")
+        if self.download_fetcher_url is not None:
+            from urllib.parse import urlsplit
+
+            fetcher = urlsplit(self.download_fetcher_url)
+            if (fetcher.scheme != "http" or not fetcher.hostname or fetcher.path not in {"", "/"} or fetcher.query
+                    or fetcher.username or not self.download_fetcher_token
+                    or len(self.download_fetcher_token.get_secret_value()) < 32):
+                raise ValueError("STUDIO_DOWNLOAD_FETCHER_URL needs http://host:port and a 32+ character token")
         if self.public_base_url is not None and (
             not self.public_base_url.startswith(("https://", "http://")) or self.public_base_url.endswith("/")
         ):

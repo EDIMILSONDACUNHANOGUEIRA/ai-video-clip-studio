@@ -1,6 +1,7 @@
 import json
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -104,7 +105,95 @@ def run_download(payload, timeout, progress, cancelled):
         process.stdout.close()
 
 
-def process_download_job(job_id, settings, *, session_factory=None, downloader=run_download):
+REMOTE_CODES = {"DOWNLOAD_TOO_LARGE", "DOWNLOAD_DURATION_LIMIT", "LIVE_NOT_SUPPORTED", "NETWORK_TARGET_DENIED",
+                "DOWNLOAD_REDIRECT_DENIED", "VIDEO_DOWNLOAD_FAILED", "DOWNLOAD_TIMEOUT"}
+
+
+def remote_download(payload, timeout, progress, cancelled, *, base_url, token, connect=None):
+    """The same contract as ``run_download``, served by the isolated fetcher (workers/downloads/
+    fetcher.py): this worker keeps the database and storage work and never parses the untrusted pages
+    itself. The file is accepted only with the size and SHA-256 the fetcher announced."""
+    import hashlib
+    import http.client
+    from urllib.parse import urlsplit
+
+    target = urlsplit(base_url)
+    connect = connect or (lambda: http.client.HTTPConnection(target.hostname, target.port or 80, timeout=30))
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    body = json.dumps({"url": payload["url"], "max_bytes": payload["max_bytes"], "max_duration": payload["max_duration"],
+                       "socket_timeout": payload["socket_timeout"], "timeout": int(timeout)})
+    deadline = time.monotonic() + timeout + 30
+    connection = connect()
+    result = None
+    try:
+        connection.request("POST", "/fetch", body=body, headers=headers)
+        response = connection.getresponse()
+        if response.status != 200:
+            return "VIDEO_DOWNLOAD_FAILED"  # busy, refused or misconfigured: retried later
+        while result is None:
+            if cancelled.is_set():
+                return "LEASE_LOST"  # closing the connection stops the fetcher
+            if time.monotonic() > deadline:
+                return "DOWNLOAD_TIMEOUT"
+            line = response.readline(4096)
+            if not line:
+                return "VIDEO_DOWNLOAD_FAILED"
+            try:
+                message = json.loads(line)
+            except ValueError:
+                continue
+            if message.get("type") == "progress" and type(message.get("percent")) is int and 0 <= message["percent"] < 100:
+                progress(message["percent"])
+            elif message.get("type") == "result":
+                result = message
+    except OSError:
+        return "VIDEO_DOWNLOAD_FAILED"
+    finally:
+        connection.close()
+    if result.get("code") is not None:
+        return result["code"] if result["code"] in REMOTE_CODES else "VIDEO_DOWNLOAD_FAILED"
+    identifier, size, expected = result.get("file"), result.get("bytes"), result.get("sha256")
+    if (not isinstance(identifier, str) or not re.fullmatch(r"[0-9a-f]{32}", identifier) or type(size) is not int
+            or not 0 < size <= payload["max_bytes"] or not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected)):
+        return "VIDEO_DOWNLOAD_FAILED"
+    destination = Path(payload["workspace"]) / "download.mp4"
+    connection = connect()
+    try:
+        connection.request("GET", f"/files/{identifier}", headers={"Authorization": f"Bearer {token}"})
+        response = connection.getresponse()
+        if response.status != 200:
+            return "VIDEO_DOWNLOAD_FAILED"
+        digest, received = hashlib.sha256(), 0
+        with destination.open("xb") as stream:
+            while block := response.read(1024 * 1024):
+                if cancelled.is_set():
+                    raise InterruptedError
+                received += len(block)
+                if received > size or time.monotonic() > deadline:
+                    raise InterruptedError
+                digest.update(block)
+                stream.write(block)
+        if received != size or digest.hexdigest() != expected:
+            raise InterruptedError
+    except (OSError, InterruptedError):
+        destination.unlink(missing_ok=True)
+        return "LEASE_LOST" if cancelled.is_set() else "VIDEO_DOWNLOAD_FAILED"
+    finally:
+        connection.close()
+    return None
+
+
+def default_downloader(settings):
+    if not settings.download_fetcher_url:
+        return run_download
+    import functools
+
+    return functools.partial(remote_download, base_url=settings.download_fetcher_url,
+                             token=settings.download_fetcher_token.get_secret_value())
+
+
+def process_download_job(job_id, settings, *, session_factory=None, downloader=None):
+    downloader = downloader or default_downloader(settings)
     engine = None
     stopped, lost = threading.Event(), threading.Event()
     heartbeat_thread = None

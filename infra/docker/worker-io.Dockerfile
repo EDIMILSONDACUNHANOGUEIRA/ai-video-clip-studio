@@ -15,7 +15,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certi
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 studio \
     && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin studio \
-    && install -d -o studio -g studio -m 0700 /var/lib/studio/media
+    && install -d -o studio -g studio -m 0700 /var/lib/studio/media \
+    && install -d -o studio -g studio -m 0700 /var/lib/studio/fetch
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=python-deps /opt/studio /opt/studio
 WORKDIR /app

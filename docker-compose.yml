@@ -212,9 +212,12 @@ services:
       STUDIO_PEXELS_API_KEY: ${STUDIO_PEXELS_API_KEY:-}
       STUDIO_FREESOUND_API_KEY: ${STUDIO_FREESOUND_API_KEY:-}
       STUDIO_ELEVENLABS_API_KEY: ${STUDIO_ELEVENLABS_API_KEY:-}
+      # Set both (and start the "isolated-download" profile) to run yt-dlp in download_fetcher.
+      STUDIO_DOWNLOAD_FETCHER_URL: ${STUDIO_DOWNLOAD_FETCHER_URL:-}
+      STUDIO_DOWNLOAD_FETCHER_TOKEN: ${STUDIO_DOWNLOAD_FETCHER_TOKEN:-}
     volumes:
       - studio_media:/var/lib/studio/media
-    networks: [studio_private, studio_download]
+    networks: [studio_private, studio_download, studio_fetch]
     depends_on:
       api:
         condition: service_healthy
@@ -404,6 +407,32 @@ services:
     mem_limit: 512m
     cpus: 1.0
 
+  # Isolated link downloads (profile "isolated-download", docs/SECURITY.md): yt-dlp, the code that
+  # reads untrusted pages, runs here with internet access and a work folder, but without database,
+  # broker or storage credentials. Only the download worker reaches it (internal studio_fetch).
+  download_fetcher:
+    profiles: [isolated-download]
+    build:
+      context: .
+      dockerfile: infra/docker/worker-io.Dockerfile
+    command: [python, -m, workers.downloads.fetcher]
+    environment:
+      STUDIO_FETCHER_TOKEN: ${STUDIO_DOWNLOAD_FETCHER_TOKEN:-}
+      STUDIO_FETCHER_WORKDIR: /var/lib/studio/fetch
+      STUDIO_FFMPEG_PATH: /usr/bin/ffmpeg
+      STUDIO_DOWNLOAD_NODE_PATH: /usr/local/bin/node
+    volumes:
+      - studio_fetch_work:/var/lib/studio/fetch
+    networks: [studio_fetch, studio_download]
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=128m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    mem_limit: 1g
+    cpus: 1.0
+
   # Account emails (profile "mail", docs/ACCOUNTS.md). The only service with the SMTP credentials;
   # no database or storage credentials. Outbound network for the SMTP server (Resend in production).
   mailer:
@@ -577,11 +606,15 @@ networks:
   studio_download:
   # Outbound only for the mailer's SMTP connection.
   studio_mail:
+  # Between the download worker and the isolated fetcher only.
+  studio_fetch:
+    internal: true
   studio_private:
     internal: true
 
 volumes:
   studio_media:
+  studio_fetch_work:
   studio_upload_tmp:
   studio_postgres:
   studio_redis:
