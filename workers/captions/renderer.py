@@ -17,7 +17,32 @@ FONT_DIRECTORY = Path(__file__).parent / "fonts"
 FONT_HASHES = {
     "DejaVuSans.ttf": "7da195a74c55bef988d0d48f9508bd5d849425c1770dba5d7bfc6ce9ed848954",
     "DejaVuSans-Bold.ttf": "e6476c1b80502924294eed40894c5b18e06c181444ca953e5334262df9c27724",
+    # SIL OFL 1.1, from github.com/google/fonts (ofl/anton, ofl/bebasneue, ofl/poppins).
+    "Anton-Regular.ttf": "a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab",
+    "BebasNeue-Regular.ttf": "08e4623805102d819f58601e46e345648846075e363b2ceb23313c2d1c83ec73",
+    "Poppins-Bold.ttf": "983676516167748b74de6f4771fb384c664fd913acb8b471122ecacf5da5ea6c",
+    "Poppins-Black.ttf": "d82aaaf98a9283f9a8edd24e51173337d8eaf09e25cd3d98831f8ec8461748a1",
 }
+# ASS family name -> (regular file, bold file, fixed ASS bold flag or None to follow "bold").
+# Single-weight families pin the flag so libass never synthesizes a fake bold.
+_FONTS = {
+    "DejaVu Sans": ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf", None),
+    "Poppins": ("Poppins-Bold.ttf", "Poppins-Bold.ttf", True),
+    "Poppins Black": ("Poppins-Black.ttf", "Poppins-Black.ttf", False),
+    "Anton": ("Anton-Regular.ttf", "Anton-Regular.ttf", False),
+    "Bebas Neue": ("BebasNeue-Regular.ttf", "BebasNeue-Regular.ttf", False),
+}
+
+
+def font_file(options: dict) -> str:
+    """File used both by libass (via fontsdir) and by the smart-layout measurer."""
+    regular, bold, _ = _FONTS[options["font_family"]]
+    return bold if options["bold"] else regular
+
+
+def _ass_bold(options: dict) -> bool:
+    fixed = _FONTS[options["font_family"]][2]
+    return options["bold"] if fixed is None else fixed
 _PRESETS = {
     "Minimal": {"font_size": 52, "max_words": 7, "outline": 2, "shadow": 0},
     "Bold": {"font_size": 68, "max_words": 5, "bold": True, "outline": 4},
@@ -35,6 +60,7 @@ _PRESETS = {
         "karaoke": True,
         "pop": True,
         "highlight_color": "#FFE600",
+        "font_family": "Poppins Black",
     },
     "Neon": {
         "font_size": 66,
@@ -46,6 +72,7 @@ _PRESETS = {
         "pop": True,
         "highlight_color": "#00E5FF",
         "outline_color": "#5B2BE0",
+        "font_family": "Poppins",
     },
     # One or two huge words at a time.
     "Impacto": {
@@ -55,6 +82,7 @@ _PRESETS = {
         "outline": 7,
         "pop": True,
         "outline_color": "#000000",
+        "font_family": "Anton",
     },
     # Dark text on a solid yellow box.
     "Caixa": {
@@ -66,6 +94,7 @@ _PRESETS = {
         "pop": True,
         "primary_color": "#101010",
         "background_color": "#FFD43B",
+        "font_family": "Bebas Neue",
     },
 }
 _POP = "{\\fscx70\\fscy70\\t(0,140,\\fscx100\\fscy100)}"  # Scale-in; only this module emits it.
@@ -119,7 +148,7 @@ def caption_style(value: str | dict = "Minimal") -> dict:
     if not isinstance(preset, str) or preset not in _PRESETS:
         raise _invalid()
     result = {**_DEFAULT, **_PRESETS[preset], **options, "preset": preset}
-    if result["font_family"] != "DejaVu Sans":
+    if not isinstance(result["font_family"], str) or result["font_family"] not in _FONTS:
         raise _invalid()
     result["font_size"] = _integer(result["font_size"], 28, 100)
     result["max_words"] = _integer(result["max_words"], 1, 12)
@@ -420,7 +449,9 @@ class CaptionRenderer:
                 "",
                 "[V4+ Styles]",
                 "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-                "Style: Default,DejaVu Sans,"
+                "Style: Default,"
+                + options["font_family"]
+                + ","
                 + ",".join(
                     [
                         str(options["font_size"]),
@@ -432,7 +463,7 @@ class CaptionRenderer:
                             else options["outline_color"]
                         ),
                         _color(options["background_color"], "40"),
-                        "-1" if options["bold"] else "0",
+                        "-1" if _ass_bold(options) else "0",
                         "0",
                         "0",
                         "0",
@@ -756,6 +787,8 @@ class CaptionRenderer:
         if base != options["primary_color"]:
             prefix += "{\\1c" + _color(base) + "&}"
         fade = "{\\fad(60,60)}" if options["preset"] == "Dynamic" else ""
+        if options["pop"]:
+            fade += _POP
         symbol = (" " + cue["symbol"]) if cue.get("symbol") else ""
 
         def joined(parts):

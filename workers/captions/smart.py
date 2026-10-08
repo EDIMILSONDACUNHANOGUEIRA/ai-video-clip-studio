@@ -149,8 +149,10 @@ def line_capacity(x: float) -> float:
 class SmartLayout:
     def __init__(self, options: dict, smart: dict, font_directory: Path):
         self.options, self.smart = options, smart
-        name = "DejaVuSans-Bold.ttf" if options["bold"] else "DejaVuSans.ttf"
-        self.font = metrics(str(Path(font_directory) / name))
+        from workers.captions.renderer import font_file
+
+        # Measure with the same file libass will draw, or wrapping would be wrong.
+        self.font = metrics(str(Path(font_directory) / font_file(options)))
         self.size = options["font_size"]
         self.border = 2 * options["outline"] + options["shadow"]
         self.capacity = line_capacity(options["x"])

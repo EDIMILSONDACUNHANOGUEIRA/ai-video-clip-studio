@@ -8,7 +8,7 @@ from workers.rendering.media import MediaError
 def test_new_presets_resolve_to_bounded_styles_with_pop(preset):
     style = caption_style(preset)
     assert style["preset"] == preset and style["pop"] is True
-    assert style["font_family"] == "DejaVu Sans"  # Only the hash-pinned font is accepted.
+    assert style["font_family"] != "DejaVu Sans"  # Each new preset carries its own font.
 
 
 def test_karaoke_is_a_style_flag_not_only_one_preset_name():
