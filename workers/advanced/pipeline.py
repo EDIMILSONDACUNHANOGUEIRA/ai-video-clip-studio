@@ -17,6 +17,7 @@ from uuid import uuid4
 
 from backend.schemas.advanced_editing import AdvancedEditingOptions
 from backend.schemas.color import ColorProfile
+from backend.schemas.output import validate_canvas
 from workers.advanced.audio.diarization import SpeakerAnalysisService, map_speakers_to_words
 from workers.advanced.audio.enhancement import VoiceEnhancementAgent, read_pcm
 from workers.advanced.color import ColorUnavailable, bake_color_cube
@@ -411,8 +412,12 @@ class ProfessionalPipeline:
             )
         )
 
-    def finish(self, result, prepared, *, clip_id, revision_id, clip_index=1, expected_audio=None):
+    def finish(
+        self, result, prepared, *, clip_id, revision_id, clip_index=1,
+        expected_audio=None, expected_size=(1080, 1920),
+    ):
         self.check()
+        expected_size = validate_canvas(expected_size)
         if type(clip_index) is not int or not 1 <= clip_index <= 100:
             raise ValueError("Invalid clip artifact index")
         if edl_digest(result["edit_decision_list"]) != prepared.edl_sha256:
@@ -471,7 +476,7 @@ class ProfessionalPipeline:
                 ).run(
                     result["path"],
                     expected_duration_us=result["output_duration_us"],
-                    expected_size=(1080, 1920),
+                    expected_size=expected_size,
                     expected_audio=expected_audio,
                     captions=captions if captions is not None else [None],
                     caption_style=result.get("captions", {}).get("style"),

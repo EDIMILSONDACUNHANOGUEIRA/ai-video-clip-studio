@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from backend.schemas.output import OUTPUT_SIZES
+from workers.ai_editor.quality_gate import quality_gate
 from workers.rendering.clips import ClipRenderer
 from workers.rendering.media import FFmpegRunner
 
@@ -46,6 +47,8 @@ def test_full_exports_have_requested_dimensions_and_preserve_audio_and_captions(
         style="Impacto", smart_captions={"punctuation_breaks":True})
     assert (result["width"], result["height"]) == OUTPUT_SIZES[format]
     assert result["metadata"]["has_audio"]
+    gate = quality_gate(result, {"output_format": format}, None, None)
+    assert gate["status"] == "PASS" and gate["blocks_export"] is False
     ass = Path(result["caption_paths"]["ass"]).read_text()
     assert f"PlayResX: {result['width']}" in ass and f"PlayResY: {result['height']}" in ass
     assert hashlib.sha256(source.read_bytes()).hexdigest() == before
@@ -62,6 +65,8 @@ def test_new_layouts_work_on_an_edited_timeline(renderer, tmp_path, format, mode
     assert result["width"] == 360 and result["height"] == round(360 * height / width / 2) * 2
     assert abs(result["duration_us"] - 1_600_000) < 70_000
     assert result["metadata"]["has_audio"]
+    gate = quality_gate(result, {"output_format": format}, None, None)
+    assert gate["status"] == "PASS" and gate["blocks_export"] is False
 
 
 def test_blurred_background_is_visible_and_the_center_stays_sharp(renderer, tmp_path):

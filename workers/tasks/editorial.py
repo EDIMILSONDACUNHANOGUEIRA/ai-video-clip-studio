@@ -654,6 +654,7 @@ def prepare_editorial(
                 clip_id=target["clip_id"],
                 revision_id=target["revision_id"],
                 clip_index=index + 1,
+                expected_size=canvas,
                 expected_audio=bool(
                     media["source_metadata"]["has_audio"]
                     or document.get("music_asset_id")

@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 from backend.schemas.advanced_editing import AdvancedEditingOptions
+from backend.schemas.output import OUTPUT_SIZES
 from workers.advanced.pipeline import ProfessionalPipeline, exported_srt_cues, prepare_voice_pcm
 from workers.rendering.clips import ClipRenderer
 from workers.rendering.edl import edit_decision_list
@@ -93,6 +94,36 @@ def test_exact_edl_pcm_before_music_uses_48k_stereo_and_preserves_source(advance
     assert np.sqrt(np.mean(quieter.astype(float) ** 2)) / np.sqrt(
         np.mean(values.astype(float) ** 2)
     ) == pytest.approx(0.5, abs=0.002)
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == before
+
+
+@pytest.mark.parametrize("output_format", list(OUTPUT_SIZES))
+def test_real_professional_quality_uses_the_requested_export_canvas(advanced_runner, tmp_path, output_format):
+    source = video_fixture(advanced_runner, tmp_path / "source.mp4")
+    before = hashlib.sha256(source.read_bytes()).hexdigest()
+    metadata = MediaProbe(advanced_runner).inspect(source)
+    settings = SimpleNamespace(
+        ffmpeg_path=advanced_runner.ffmpeg_path,
+        ffprobe_path=advanced_runner.ffprobe_path,
+        analysis_timeout_seconds=40,
+        professional_quality_enabled=True,
+    )
+    instance = ProfessionalPipeline(AdvancedEditingOptions(quality_review=True), settings, tmp_path)
+    edl = edit_decision_list(0, 1_000_000, None)
+    prepared = instance.prepare(source, metadata, edl, [])
+    result = ClipRenderer(advanced_runner).render_clip(
+        source, tmp_path / "clip.mp4", start_us=0, end_us=1_000_000,
+        output_format=output_format, crop={"mode": "fit"},
+    )
+    items, public = instance.finish(
+        result, prepared, clip_id=uuid4(), revision_id=uuid4(),
+        expected_audio=True, expected_size=OUTPUT_SIZES[output_format],
+    )
+    quality = public["professional_quality"]
+    assert quality["decoded"] is True and quality["status"] in {"PASS", "WARNING"}
+    dimensions = next(check for check in quality["checks"] if check["code"] == "EXPECTED_DIMENSIONS")
+    assert dimensions["status"] == "PASS"
+    assert len(items) == 1
     assert hashlib.sha256(source.read_bytes()).hexdigest() == before
 
 

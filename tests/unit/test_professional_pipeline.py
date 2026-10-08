@@ -123,10 +123,33 @@ def test_quality_reads_output_srt_not_source_canonical_timestamps(monkeypatch, t
     )
     assert captured["captions"] == [{"start_us": 100000, "end_us": 600000, "text": "Fala de teste"}]
     assert captured["expected_audio"] is True
+    assert captured["expected_size"] == (1080, 1920)
     assert metadata["professional_quality"]["status"] == "WARNING"
     assert len(items) == 1 and items[0]["kind"] == "quality_report_1"
     assert "Fala de teste" not in Path(items[0]["path"]).read_text(encoding="utf-8")
     assert "path" not in json.dumps(metadata)
+
+
+@pytest.mark.parametrize("size", [(1080, 1920), (1080, 1350), (1080, 1080), (1920, 1080)])
+def test_quality_receives_configured_size_independently_of_output_metadata(monkeypatch, tmp_path, size):
+    result, edl = result_fixture(tmp_path)
+    # The requested canvas must not be inferred from an incorrectly encoded export.
+    result["metadata"] = {"width": 720, "height": 1280}
+    captured = {}
+
+    def inspect(self, path, **kwargs):
+        captured.update(kwargs)
+        return quality_report("FAIL")
+
+    monkeypatch.setattr(pipeline.QualityAgent, "run", inspect)
+    instance = ProfessionalPipeline(
+        AdvancedEditingOptions(quality_review=True), configured(tmp_path), tmp_path
+    )
+    prepared = instance.prepare(result["path"], {}, edl, [])
+    with pytest.raises(MediaError, match="revisão técnica"):
+        instance.finish(result, prepared, clip_id=uuid4(), revision_id=uuid4(), expected_size=size)
+    assert captured["expected_size"] == size
+    assert not list(tmp_path.glob("quality_report-*.json"))
 
 
 def test_quality_fail_prevents_any_artifact_publication_input(monkeypatch, tmp_path):

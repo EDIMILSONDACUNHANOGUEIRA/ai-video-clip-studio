@@ -7,6 +7,8 @@ reported for review, never a reason to withhold the export.
 
 from __future__ import annotations
 
+from backend.schemas.output import output_size
+
 VERSION = "quality-gate-v1"
 CUT_WARNINGS = {
     "EDL_WORD_BOUNDARY_CLIPPED", "START_INSIDE_TRANSCRIBED_SEGMENT",
@@ -26,9 +28,10 @@ def quality_gate(result: dict, document: dict, ai_report: dict | None, professio
 
     duration = result.get("output_duration_us") or 1
     metadata = result.get("metadata") or {}
-    expected = (result.get("preview") or {"width": 1080, "height": 1920})
+    canvas = output_size(document.get("output_format"))
+    expected = (result.get("preview") or {"width": canvas[0], "height": canvas[1]})
     add("RESOLUTION", "PASS" if (metadata.get("width"), metadata.get("height")) ==
-        (expected["width"], expected["height"]) else "FAIL", "Formato vertical esperado.")
+        (expected["width"], expected["height"]) else "FAIL", "Dimensões configuradas para a exportação.")
     add("DURATION", "PASS" if abs((metadata.get("duration_us") or 0) - duration) <= 70_000
         else "FAIL", "Duração codificada igual à timeline.")
     compilation = (ai_report or {}).get("compilation") or {}

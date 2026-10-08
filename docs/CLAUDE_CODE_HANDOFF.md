@@ -44,7 +44,7 @@ vídeos longos, cujo teto de 64 quadros reduz a frequência do rastreamento.
 
 ## Validação da versão consolidada
 
-- Backend: 1.634 testes unitários aprovados; um teste PostgreSQL opt-in foi omitido
+- Suite inicial do backend: 1.634 testes unitários aprovados; um teste PostgreSQL opt-in foi omitido
   nessa execução. PostgreSQL real e modo cloud foram testados separadamente.
 - Frontend: 557 testes aprovados e TypeScript sem erros; build de produção concluído.
 - Mídia: 46 testes com FFmpeg real aprovados. O MP4 padrão 9:16 implícito e explícito
@@ -66,3 +66,17 @@ Propostas de destaque sem palavra alinhada foram recusadas. A fixture sintética
 contém pessoas e não serve para comprovar posicionamento semântico de legendas.
 Os onze pacotes têm cobertura de contratos; somente dois foram exercitados ponta a
 ponta nessa rodada. Não há promessa de qualidade estética automática.
+
+## Revisão técnica dos novos formatos
+
+A inspeção visual encontrou uma validação antiga que ainda exigia 1080×1920 nas
+saídas quadradas e 4:5. O gate final agora usa o formato configurado; o pipeline
+profissional recebe o canvas solicitado. Dimensões incorretas continuam causando
+FAIL. Relatórios anteriores são preservados, e a correção vale para novos renders.
+
+Validação adicional: 85 testes unitários e 19 testes com FFmpeg real aprovados,
+incluindo os quatro formatos, prévias e revisão profissional. Novas revisões dos
+clips fictícios de podcast e gameplay passaram no gate final e na revisão
+profissional em 1080×1080 e 1080×1350. Os hashes de todos os 26 artefatos anteriores
+e as quatro revisões anteriores permaneceram idênticos. A associação de rostos
+também passou nos três testes após a formatação dos arquivos novos.

@@ -164,6 +164,34 @@ def test_clean_render_passes_without_blocking():
     }
 
 
+@pytest.mark.parametrize(
+    ("output_format", "size"),
+    [("9:16", (1080, 1920)), ("4:5", (1080, 1350)),
+     ("1:1", (1080, 1080)), ("16:9", (1920, 1080))],
+)
+def test_resolution_uses_requested_format_and_rejects_wrong_dimensions(output_format, size):
+    document = {"output_format": output_format}
+    metadata = {"width": size[0], "height": size[1], "duration_us": 30_000_000}
+    accepted = quality_gate(rendered(metadata=metadata), document, None, None)
+    assert codes(accepted)["RESOLUTION"] == "PASS"
+    assert accepted["blocks_export"] is False
+    rejected = quality_gate(rendered(metadata=metadata | {"height": size[1] - 2}),
+                            document, None, None)
+    assert codes(rejected)["RESOLUTION"] == "FAIL"
+    assert rejected["blocks_export"] is True
+
+
+@pytest.mark.parametrize(
+    ("output_format", "height"),
+    [("9:16", 640), ("4:5", 450), ("1:1", 360), ("16:9", 202)],
+)
+def test_preview_resolution_overrides_the_full_format(output_format, height):
+    preview = rendered(preview={"width": 360, "height": height},
+                       metadata={"width": 360, "height": height, "duration_us": 30_000_000})
+    accepted = quality_gate(preview, {"output_format": output_format}, None, None)
+    assert codes(accepted)["RESOLUTION"] == "PASS"
+
+
 def test_editorial_excess_is_a_warning_never_a_block():
     result = quality_gate(
         rendered(warnings=["EDL_WORD_BOUNDARY_CLIPPED"],

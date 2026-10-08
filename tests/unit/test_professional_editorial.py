@@ -4,11 +4,13 @@ import hashlib
 from pathlib import Path
 from uuid import UUID
 
+import pytest
 import test_editorial
 from sqlalchemy import func, select
 
 from backend.models import Clip, ClipRevision, MediaArtifact, ProcessingJob
 from backend.schemas.advanced_quality import ProfessionalQualityReport, QualityCheck
+from backend.schemas.output import OUTPUT_SIZES
 from backend.services.editorial import publish_editorial
 from storage import LocalStorageProvider
 from workers.advanced import pipeline
@@ -17,8 +19,9 @@ from workers.rendering.edl import edit_decision_list
 from workers.tasks import processing
 
 
+@pytest.mark.parametrize("output_format", list(OUTPUT_SIZES))
 def test_failed_quality_rerender_preserves_previous_revision_and_publishes_nothing(
-    application, client, auth, project_id, mp4_header, monkeypatch
+    application, client, auth, project_id, mp4_header, monkeypatch, output_format
 ):
     job, claim, data, artifact, clip_id, video_id = test_editorial.seeded(
         client, auth, project_id, mp4_header, application
@@ -39,7 +42,8 @@ def test_failed_quality_rerender_preserves_previous_revision_and_publishes_nothi
     updated = client.patch(
         f"/v1/clips/{clip_id}",
         headers=auth,
-        json=before["document"] | {"expected_revision": 1, "advanced": {"quality_review": True}},
+        json=before["document"] | {"expected_revision": 1, "advanced": {"quality_review": True},
+                                  "output_format": output_format},
     )
     assert updated.status_code == 200, updated.text
     revision_two = client.get(f"/v1/clips/{clip_id}/revisions/2", headers=auth).json()
@@ -64,6 +68,7 @@ def test_failed_quality_rerender_preserves_previous_revision_and_publishes_nothi
 
     def quality(self, path, **options):
         assert Path(path).read_bytes() == b"explicit fake invalid new export"
+        assert options["expected_size"] == OUTPUT_SIZES[output_format]
         return ProfessionalQualityReport(
             status="FAIL",
             decoded=False,
