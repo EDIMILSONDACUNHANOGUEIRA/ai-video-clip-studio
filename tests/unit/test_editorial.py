@@ -44,6 +44,24 @@ def test_long_transcript_is_filtered_without_changing_word_timing():
     assert len(words) == 6000 and chosen[0] is words[2000]
 
 
+def test_manual_revision_keeps_internal_package_and_manual_captions(client,auth,project_id,mp4_header,application):
+    job,claim,data,artifact,clip_id,_=seeded(client,auth,project_id,mp4_header,application)
+    from backend.schemas.api import RevisionDocument
+    from backend.services.editorial import save_revision
+    assert application.state.jobs.complete(UUID(job["id"]),claim.token,[artifact],
+        {"duration_us":30_000_000},publish=lambda s,j:publish_editorial(s,j,data))
+    marker={"version":"category-packages-v1","category":"podcast","settings":{"caption_style":"Hormozi"}}
+    with application.state.session_factory.begin() as session:
+        row=session.scalar(select(ClipRevision).where(ClipRevision.clip_id==clip_id))
+        row.document={**row.document,"__category_package":marker}
+        clip=session.get(Clip,clip_id)
+        saved=save_revision(session,clip,RevisionDocument(expected_revision=1,start_us=0,end_us=15_000_000,caption_style="Caixa",font_size=52,max_words=3))
+        assert "__category_package" not in saved["document"]
+        revision=session.scalar(select(ClipRevision).where(ClipRevision.clip_id==clip_id,ClipRevision.revision==2))
+        assert revision.document["__category_package"]==marker
+        assert revision.document["caption_style"]=="Caixa" and revision.document["max_words"]==3
+
+
 def seeded(client, auth, project_id, mp4_header, application):
     video = client.post(
         f"/v1/projects/{project_id}/videos",

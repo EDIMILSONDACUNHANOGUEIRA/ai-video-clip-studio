@@ -329,6 +329,11 @@ def save_revision(session, clip, body):
             "REVISION_CONFLICT", "O clip foi alterado; recarregue antes de salvar.", 409
         )
     document = body.model_dump(exclude={"expected_revision"}, mode="json")
+    previous = session.scalar(select(ClipRevision).where(
+        ClipRevision.clip_id == clip.id, ClipRevision.revision == body.expected_revision
+    ))
+    if previous and previous.document.get("__category_package"):
+        document["__category_package"] = previous.document["__category_package"]
     if document["captions"] is not None:
         for caption in document["captions"]:
             caption["timestamp_source"] = "manual"

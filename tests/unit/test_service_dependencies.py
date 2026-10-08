@@ -24,6 +24,10 @@ WORKER_ONLY_MODULES = {
     "workers.pacing.audio": "loaded by the pacing exports used in scoring, not by smart-cut planning",
     "workers.pacing.rhythm": "imported inside inspect_music, which runs on the cpu-light worker",
     "workers.rendering.audio_processing": "imported inside the specialized agents' render path",
+    "workers.advanced.bytetrack.basetrack": "loaded only by FaceAssociation.reset during worker rendering",
+    "workers.advanced.bytetrack.byte_tracker": "loaded only by FaceAssociation.reset during worker rendering",
+    "workers.advanced.bytetrack.kalman_filter": "loaded only by FaceAssociation.reset during worker rendering",
+    "workers.advanced.bytetrack.matching": "loaded only by FaceAssociation.reset during worker rendering",
 }
 
 

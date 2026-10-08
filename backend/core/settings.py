@@ -164,6 +164,7 @@ class Settings(BaseSettings):
     asset_cache_max_bytes: int = Field(default=256 * 1024**2, ge=1024, le=1024**3)
     asset_timeout_seconds: int = Field(default=60, ge=5, le=180)
     download_timeout_seconds: int = Field(default=600, ge=10, le=3600)
+    video_imports_enabled: bool = True
     download_socket_timeout: int = Field(default=15, ge=3, le=60)
     download_node_path: str = "node"
     realtime_enabled: bool = True

@@ -134,6 +134,9 @@ def process_download_job(job_id, settings, *, session_factory=None, downloader=r
         if configuration.get("pipeline") != "download":
             jobs.fail(claim.job_id, claim.token, "INVALID_IMPORT", retryable=False)
             return
+        if not settings.video_imports_enabled:
+            jobs.fail(claim.job_id, claim.token, "VIDEO_IMPORTS_DISABLED", retryable=False)
+            return
         storage = create_storage(settings)
         workspace = storage.attempt_directory(
             str(claim.project_id), str(claim.job_id), str(claim.token)

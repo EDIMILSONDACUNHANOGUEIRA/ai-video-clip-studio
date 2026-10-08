@@ -268,10 +268,14 @@ def prepare_editorial(
     words = [
         word for segment in transcript.get("segments", []) for word in segment.get("words", [])
     ]
+    from workers.ai_editor.landmarks import VisualLandmarkService
+
+    face_service = VisualLandmarkService.from_settings(settings)
+    face_service.pose_model_path = None  # Reframing needs faces only.
     renderer = ClipRenderer(
         FFmpegRunner(
             settings.ffmpeg_path, settings.ffprobe_path, remaining(settings.render_timeout_seconds)
-        )
+        ), landmark_service=face_service,
     )
 
     def verified_path(key, expected_checksum):
@@ -603,7 +607,8 @@ def prepare_editorial(
             )
 
             def review_attempt(
-                result, iteration, document=document, ai_report=ai_report, state=render_state
+                result, iteration, document=document, ai_report=ai_report, state=render_state,
+                expected_size=preview_size or canvas,
             ):
                 compiled = state["compiled"]
                 update("AI_REVIEWING", 95, "RENDERING")
@@ -615,7 +620,7 @@ def prepare_editorial(
                         or document.get("music_asset_id")
                         or compiled.sounds
                     ),
-                    expected_size=preview_size or canvas,
+                    expected_size=expected_size,
                 )
                 return measure_render(
                     result,

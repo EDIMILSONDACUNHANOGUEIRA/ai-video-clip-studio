@@ -38,7 +38,8 @@ def resolve_package(request, manual_options=None):
                              smart_captions=True, smart_zoom=values["zoom"])
     if manual_options is not None:
         # Explicit controls win; category is the identity of the selected package.
-        options = EditingOptions.model_validate({**manual_options.model_dump(), "category": request.category})
+        explicit = {field:getattr(manual_options,field) for field in manual_options.model_fields_set}
+        options = EditingOptions.model_validate({**options.model_dump(), **explicit, "category": request.category})
         values.update(intensity=options.intensity, zoom=options.zoom, music=options.auto_music)
     snapshot = {"version": VERSION, "category": request.category, "settings": values}
     return snapshot, options.model_dump(mode="json")

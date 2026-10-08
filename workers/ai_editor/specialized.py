@@ -39,8 +39,8 @@ class CaptionAgent:
 
 
 class ReframeAgent:
-    def __init__(self, runner):
-        self.planner = ReframePlanner(runner)
+    def __init__(self, runner, *, landmark_service=None):
+        self.planner = ReframePlanner(runner, landmark_service=landmark_service)
 
     def plan(self, source, metadata, **options):
         return self.planner.plan(source, metadata, **options)
@@ -82,6 +82,8 @@ class AudioAgent:
 
     def configure(self, document, profile):
         # Existing voice gain is preserved. Normalization/noise removal require measurement.
+        if document.get("__category_package") and document.get("music_asset_id") and not document.get("__ai_music"):
+            return dict(document)
         return {
             **document,
             "music_volume": min(document.get("music_volume", 0.15), profile.music_volume),
@@ -128,12 +130,12 @@ class SpecializedEditingAgents:
             "clip": ClipAgent().review_boundaries(context),
             "caption": {
                 "method": "existing_aligned_caption_renderer",
-                "style": plan.profile.caption_style,
+                "style": values["caption_style"],
             },
             "audio": AudioAgent().assess(understanding),
             "pacing": PacingAgent().assess(understanding, plan.profile),
             "reframe": {
-                "method": "existing_verified_haar_face_hold",
+                "method": "configured_face_hold_renderer",
                 "speaker_identity_available": False,
                 "object_tracking_available": False,
             },

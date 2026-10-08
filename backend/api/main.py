@@ -339,6 +339,8 @@ def create_app(
         idempotency_key: str = Header(..., alias="Idempotency-Key"),
         owner: UUID = Depends(current_user),
     ):
+        if not settings.video_imports_enabled:
+            raise DomainError("VIDEO_IMPORTS_DISABLED", "A importação por link está desativada.", 409)
         if not body.authorized:
             raise DomainError(
                 "AUTHORIZATION_REQUIRED",
@@ -379,6 +381,21 @@ def create_app(
             if body.pipeline == "media_preparation"
             else body.model_dump(mode="json", exclude={"video_id", "auto_edit_options"})
         )
+        request_configuration = None
+        if body.category_package is not None:
+            request_configuration = body.model_dump(mode="json", exclude={"video_id"})
+            request_configuration["category_package"] = {
+                "category":body.category_package.category,
+                "overrides":body.category_package.overrides.model_dump(exclude_none=True),
+            }
+            request_configuration["auto_edit_options"] = (
+                {field:getattr(body.auto_edit_options,field) for field in body.auto_edit_options.model_fields_set}
+                if body.auto_edit_options is not None else None
+            )
+            for field in ("caption_style", "output_format", "crop_mode"):
+                request_configuration.pop(field,None)
+                if field in body.model_fields_set:
+                    request_configuration[field] = getattr(body,field)
         if body.auto_edit_options is not None:
             if not settings.ai_editor_enabled:
                 raise DomainError("AI_EDITOR_DISABLED", "A edição automática está desativada.", 409)
@@ -399,7 +416,8 @@ def create_app(
                     snapshot["settings"][field] = getattr(body, field)
         return job_view(
             jobs.create(
-                project_id, body.video_id, owner, idempotency_key, configuration=configuration
+                project_id, body.video_id, owner, idempotency_key, configuration=configuration,
+                **({"request_configuration":request_configuration} if request_configuration is not None else {}),
             )
         )
 

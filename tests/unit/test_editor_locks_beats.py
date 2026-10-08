@@ -143,6 +143,16 @@ def test_ai_edit_applies_smart_cut_and_smart_captions(monkeypatch, tmp_path):
     assert document["caption_style"] == "Bold"  # educational profile
 
 
+def test_smart_caption_manual_toggles_are_respected_on_followup_edits(monkeypatch,tmp_path):
+    options=EditingOptions(category="motivational",smart_captions=True,caption_emphasis=False)
+    target,_=run(monkeypatch,tmp_path,dict(BASE),options)
+    assert not target["document"]["editor"]["smart_captions"]["keyword_emphasis"]
+    second=tmp_path/"second"
+    second.mkdir()
+    target,_=run(monkeypatch,second,target["document"],EditingOptions(category="motivational",smart_captions=False))
+    assert "smart_captions" not in (target["document"].get("editor") or {})
+
+
 def test_ai_edit_respects_caption_crop_and_scene_locks(monkeypatch, tmp_path):
     locks = {"captions": True, "crop": True, "audio": False, "broll": False,
              "scenes": [{"start_us": 9_000_000, "end_us": 11_000_000}]}

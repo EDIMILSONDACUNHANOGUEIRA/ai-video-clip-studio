@@ -59,6 +59,7 @@ def failure_message(job, code):
     if job.configuration.get("pipeline") != "download":
         return PUBLIC_FAILURE_MESSAGE
     return {
+        "VIDEO_IMPORTS_DISABLED": "A importação por link está desativada nesta instalação.",
         "DOWNLOAD_TOO_LARGE": "O vídeo excede o limite de tamanho permitido.",
         "DOWNLOAD_DURATION_LIMIT": "O vídeo excede o limite de duração permitido.",
         "LIVE_NOT_SUPPORTED": "A importação de transmissões ao vivo não está disponível.",
@@ -157,6 +158,7 @@ class JobService:
         *,
         configuration: dict | None = None,
         precondition=None,
+        request_configuration=None,
     ) -> ProcessingJob:
         project_id, video_id, owner_id = map(as_uuid, (project_id, video_id, owner_id))
         if not isinstance(idempotency_key, str) or not re.fullmatch(
@@ -184,8 +186,9 @@ class JobService:
                     "AUTO_EDIT_OPTIONS_INVALID", "Opções de edição inválidas.", 422
                 ) from None
         payload = {"project_id": str(project_id), "video_id": str(video_id)}
-        if configuration:
-            payload["configuration"] = configuration
+        identity_configuration = configuration if request_configuration is None else json_document(request_configuration)
+        if identity_configuration:
+            payload["configuration"] = identity_configuration
         payload_hash = hashlib.sha256(
             json.dumps(
                 payload,

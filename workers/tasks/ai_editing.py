@@ -563,14 +563,23 @@ def prepare_ai_edit(
         document.update(music_document)
         agent_report["music"] = music_selection
         if options.smart_captions:
+            smart_settings = smart_caption_settings(
+                plan.profile.category,
+                subject_layout=options.subject_aware_layout,
+                speakers=bool((document.get("advanced") or {}).get("speaker_analysis")),
+            )
+            smart_settings["keyword_emphasis"] = smart_settings["keyword_emphasis"] and options.caption_emphasis
             document["editor"] = with_editor(
                 document,
-                smart_captions=smart_caption_settings(
-                    plan.profile.category,
-                    subject_layout=options.subject_aware_layout,
-                    speakers=bool((document.get("advanced") or {}).get("speaker_analysis")),
-                ),
+                smart_captions=smart_settings,
             )
+        elif new:
+            editor = dict(document.get("editor") or {})
+            editor.pop("smart_captions",None)
+            if editor:
+                document["editor"] = editor
+            else:
+                document.pop("editor",None)
         brand_report = None
         if (document.get("editor") or {}).get("brand_kit"):
             brand_report = _brand_captions(document, project_id, sessions)

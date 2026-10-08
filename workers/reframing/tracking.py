@@ -178,7 +178,7 @@ def _crop_expression(plan, width, height):
 
 
 class ReframePlanner:
-    def __init__(self, runner: FFmpegRunner, *, max_frames: int = 64):
+    def __init__(self, runner: FFmpegRunner, *, max_frames: int = 64, landmark_service=None):
         if (
             not isinstance(max_frames, int)
             or isinstance(max_frames, bool)
@@ -186,6 +186,7 @@ class ReframePlanner:
         ):
             raise ValueError("max_frames must be an integer between 2 and 64")
         self.runner, self.max_frames = runner, max_frames
+        self.landmark_service = landmark_service
 
     @staticmethod
     def _detector():
@@ -267,6 +268,9 @@ class ReframePlanner:
         count = min(self.max_frames, max(2, math.ceil(duration / 400_000) + 1))
         last_time = max(0, duration - 100_000)
         sample_times = sorted({round(i * last_time / (count - 1)) for i in range(count)})
+        service = self.landmark_service
+        modern_enabled = bool(service and service.enabled and service.offline_verified and service.face_model_path)
+        samples = []
         points, previous_frame, previous_xy = (
             [],
             None,
@@ -274,7 +278,7 @@ class ReframePlanner:
         )
         face_frames = motion_frames = resets = 0
         last_face_us = first_face_index = None
-        for index, relative_us in enumerate(sample_times):
+        for relative_us in sample_times:
             self.runner._remaining_timeout()
             absolute_us = start_us + relative_us + metadata["canonical_origin_us"]
             seek_us = max(0, absolute_us - (metadata["format_start_us"] or 0))
@@ -296,7 +300,7 @@ class ReframePlanner:
                 f"0:{metadata['video_stream_index']}",
                 "-an",
                 "-vf",
-                f"scale={target_width}:{target_height},format=gray",
+                f"scale={target_width}:{target_height},format={'rgb24' if modern_enabled else 'gray'}",
                 "-frames:v",
                 "1",
                 "-f",
@@ -304,10 +308,40 @@ class ReframePlanner:
                 "pipe:1",
             ]
             output = self.runner._run(arguments, code="reframe_decode_failed", phase="reframe")
-            if len(output) != target_width * target_height:
+            if len(output) != target_width * target_height * (3 if modern_enabled else 1):
                 warnings.append("REFRAME_SAMPLE_MISSING_CENTER_FALLBACK")
                 continue
-            frame = np.frombuffer(output, dtype=np.uint8).reshape((target_height, target_width))
+            raw = np.frombuffer(output, dtype=np.uint8)
+            rgb = raw.reshape((target_height,target_width,3)) if modern_enabled else None
+            frame = cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY) if modern_enabled else raw.reshape((target_height,target_width))
+            faces = detector.detectMultiScale(cv2.equalizeHist(frame),scaleFactor=1.1,minNeighbors=4,minSize=(24,24)) if detector is not None else []
+            boxes = [(float(x)/target_width,float(y)/target_height,float(x+w)/target_width,float(y+h)/target_height,0.65) for x,y,w,h in faces]
+            sample = {"time_us":relative_us,"frame":frame,"faces":boxes}
+            if modern_enabled:
+                encoded, jpeg = cv2.imencode(".jpg", cv2.cvtColor(rgb,cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY,80])
+                if not encoded:
+                    raise MediaError("reframe_decode_failed", "Não foi possível analisar o enquadramento.")
+                sample["jpeg"] = jpeg.tobytes()
+            samples.append(sample)
+        from workers.reframing.face_association import (
+            FaceAssociation,
+            detect_modern_batches,
+            stable_initial_face,
+        )
+
+        modern = detect_modern_batches(service if modern_enabled else None,samples,check=self.runner._remaining_timeout)
+        initial = []
+        for sample in samples[:3]:
+            if initial and (sample["time_us"]-samples[0]["time_us"] > 1_000_000 or float(np.mean(cv2.absdiff(sample["frame"],samples[0]["frame"]))) > 48):
+                break
+            initial.append(modern.get(sample["time_us"],sample["faces"]))
+        association = FaceAssociation(stable_initial_face(initial))
+        modern_count = 0
+        if modern_enabled and not modern:
+            warnings.append("MEDIAPIPE_UNAVAILABLE_HAAR_FALLBACK")
+        for index, sample in enumerate(samples):
+            relative_us, frame = sample["time_us"], sample["frame"]
+            self.runner._remaining_timeout()
             scene_reset = (
                 previous_frame is not None
                 and float(np.mean(cv2.absdiff(frame, previous_frame))) > 48
@@ -315,26 +349,14 @@ class ReframePlanner:
             if scene_reset:
                 resets += 1
                 previous_xy = (0.5, 0.5)
-            faces = (
-                detector.detectMultiScale(
-                    cv2.equalizeHist(frame), scaleFactor=1.1, minNeighbors=4, minSize=(24, 24)
-                )
-                if detector is not None
-                else []
-            )
+            faces = modern.get(relative_us, sample["faces"])
+            modern_count += int(relative_us in modern)
+            face = association.choose(faces,relative_us,previous_xy,scene_reset=scene_reset)
             xy = None
-            if len(faces):
-                # Prefer a persistent nearby large face, rather than arbitrary order.
-                face = max(
-                    faces,
-                    key=lambda f: (
-                        float(f[2] * f[3])
-                        / (1 + 4 * ((f[0] + f[2] / 2) / target_width - previous_xy[0]) ** 2)
-                    ),
-                )
+            if face is not None:
                 xy = (
-                    (float(face[0]) + float(face[2]) / 2) / target_width,
-                    (float(face[1]) + float(face[3]) / 2) / target_height,
+                    (face[0]+face[2])/2,
+                    (face[1]+face[3])/2,
                 )
                 face_frames += 1
                 last_face_us = relative_us
@@ -386,19 +408,19 @@ class ReframePlanner:
             # Frames before the first face start already on it, so the crop does not
             # glide in from the center. Back-fill stops at the first scene cut.
             first = points[first_face_index]
-            for i in range(first_face_index):
-                if points[i]["scene_reset"] and i:
-                    break
+            scene_start = max((i for i in range(first_face_index+1) if points[i]["scene_reset"]), default=0)
+            for i in range(scene_start,first_face_index):
                 points[i] = {**points[i], "x": first["x"], "y": first["y"]}
         return {
             **options,
             "mode": "split" if split_layout else "track",
             "keyframes": points,
-            "method": "haar_face_hold",
+            "method": "mediapipe_bytetrack_face_hold" if modern_count else "haar_bytetrack_face_hold" if face_frames and association.available else "haar_face_hold",
+            **({"modern_frames":modern_count,"association":"bytetrack" if association.available else "area_distance_fallback"} if face_frames or modern_count else {}),
             "analyzed_frames": analyzed_frames,
             "face_frames": face_frames,
             "motion_frames": motion_frames,
             "scene_resets": resets,
-            "model_sha256": MODEL_SHA256 if detector is not None else None,
+            "model_sha256": service.face_model_sha256 if modern_count else MODEL_SHA256 if detector is not None else None,
             "warnings": sorted(set(warnings)),
         }

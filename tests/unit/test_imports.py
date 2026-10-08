@@ -48,6 +48,28 @@ def test_tracking_parameters_not_persisted():
     )
 
 
+def test_global_import_switch_rejects_new_jobs_without_side_effects(client,auth,project_id,application):
+    application.state.settings.video_imports_enabled = False
+    response=import_job(client,auth,project_id)
+    assert response.status_code==409 and response.json()["error"]["code"]=="VIDEO_IMPORTS_DISABLED"
+    with application.state.session_factory() as session:
+        assert session.scalar(select(func.count()).select_from(Video))==0
+        assert session.scalar(select(func.count()).select_from(ProcessingJob))==0
+
+
+def test_global_import_switch_stops_already_queued_job(client,auth,project_id,application):
+    response=import_job(client,auth,project_id)
+    application.state.settings.video_imports_enabled = False
+    def forbidden(*args):
+        raise AssertionError("Downloader must not execute while disabled")
+    process_download_job(UUID(response.json()["id"]),application.state.settings,
+                         session_factory=application.state.session_factory,downloader=forbidden)
+    with application.state.session_factory() as session:
+        job=session.get(ProcessingJob,UUID(response.json()["id"]))
+        assert job.status=="FAILED" and job.error_code=="VIDEO_IMPORTS_DISABLED"
+        assert job.error_message == "A importação por link está desativada nesta instalação."
+
+
 def import_job(client, auth, project_id, key="import-fixture", url="https://youtu.be/abcdefghijk"):
     return client.post(
         f"/v1/projects/{project_id}/video-imports",

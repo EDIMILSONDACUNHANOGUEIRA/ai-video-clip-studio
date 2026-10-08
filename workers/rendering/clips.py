@@ -233,8 +233,9 @@ def _edited_filters(
 
 
 class ClipRenderer:
-    def __init__(self, runner: FFmpegRunner):
+    def __init__(self, runner: FFmpegRunner, *, landmark_service=None):
         self.runner, self.probe = runner, MediaProbe(runner)
+        self.landmark_service = landmark_service
 
     def render_clip(
         self,
@@ -442,7 +443,7 @@ class ClipRenderer:
         expected_audio = metadata["has_audio"] or music_options is not None or bool(sound_inputs)
         # Detector frames are decoded only by the protocol-restricted runner.
         # The renderer selects the actual non-cover stream index.
-        plan = ReframeAgent(self.runner).plan(
+        plan = ReframeAgent(self.runner,landmark_service=self.landmark_service).plan(
             source, metadata, start_us=start_us, end_us=end_us, crop=crop, progress=progress
         )
         subject_layout = None
