@@ -21,6 +21,7 @@ def analyze(
     progress=None,
     cancelled=None,
     timeout_seconds=120.0,
+    include_audio_bins=False,
 ) -> dict:
     duration_us = positive_duration(duration_us)
     budget = Budget.start(timeout_seconds, cancelled)
@@ -74,4 +75,5 @@ def analyze(
         },
         "analysis_version": "local-analysis-v1",
         "preset": preset,
+        **({"producer_audio_bins": audio_result["bins"]} if include_audio_bins else {}),
     }

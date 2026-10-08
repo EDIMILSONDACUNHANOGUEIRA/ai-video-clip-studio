@@ -407,7 +407,7 @@ def create_app(
                 result.update(
                     {
                         k: step.checkpoint[k]
-                        for k in ("outcome", "clip_count", "observability")
+                        for k in ("outcome", "clip_count", "observability", "producer")
                         if k in step.checkpoint
                     }
                 )
@@ -440,7 +440,7 @@ def create_app(
                     item.update(
                         {
                             k: step.checkpoint[k]
-                            for k in ("outcome", "clip_count")
+                            for k in ("outcome", "clip_count", "producer")
                             if k in step.checkpoint
                         }
                     )

@@ -174,6 +174,7 @@ def prepare_editorial(
             max_clips=configuration.get("max_clips", 3),
             cancelled=cancelled,
             timeout_seconds=remaining(settings.analysis_timeout_seconds),
+            include_audio_bins=configuration.get("clip_producer", False),
             progress=lambda stage, percent: update(
                 stage.upper(), 35 + int(percent * 0.25), "ANALYZING"
             ),
@@ -207,6 +208,27 @@ def prepare_editorial(
                 max_clips=configuration.get("max_clips", 3),
             )
             analysis["llm"]["selection_recomputed"] = True
+        if configuration.get("clip_producer", False):
+            from workers.scoring.producer import produce_clips
+
+            update("ANALYZING", 55, "AI_PRODUCING")
+            producer = None
+            model = ""
+            if settings.clip_producer_enabled:
+                if settings.director_ollama_enabled:
+                    producer = OllamaProvider(settings.ollama_url, output_tokens=1024,
+                                              cpu_threads=settings.director_cpu_threads)
+                    model = settings.director_ollama_model
+                elif settings.llm_provider == "ollama":
+                    producer, model = provider, settings.llm_model
+            bins = analysis.pop("producer_audio_bins", None)
+            analysis = produce_clips(
+                analysis, transcript, duration_us=duration,
+                preset=project_config.get("duration_preset", "auto"),
+                max_clips=configuration.get("max_clips", 3),
+                provider=producer, model=model, audio_bins=bins, cancelled=cancelled,
+                timeout_seconds=remaining(settings.clip_producer_timeout_seconds),
+            )
         data["analysis"] = analysis
         render_targets = []
         for candidate in analysis.get("candidates", []):
@@ -228,6 +250,7 @@ def prepare_editorial(
                 "metadata": {
                     "version": analysis.get("analysis_version"),
                     "llm_status": analysis["llm"]["status"],
+                    **({"producer_status": analysis["producer"]["status"]} if "producer" in analysis else {}),
                 },
             }
         )
@@ -786,5 +809,8 @@ def prepare_editorial(
         {
             "outcome": "rendered" if render_targets else "no_eligible_candidates",
             "clip_count": len(render_targets),
+            **({"producer": {k: data["analysis"]["producer"][k] for k in ("status", "code")
+                            if k in data["analysis"]["producer"]}}
+               if "producer" in data.get("analysis", {}) else {}),
         },
     )

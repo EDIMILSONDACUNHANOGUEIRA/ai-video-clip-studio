@@ -84,6 +84,8 @@ class Settings(BaseSettings):
     ollama_url: str = "http://127.0.0.1:11434"
     llm_base_url: str = "http://127.0.0.1:11434/v1"
     llm_model: str = ""
+    clip_producer_enabled: bool = True
+    clip_producer_timeout_seconds: int = Field(default=600, ge=1, le=1800)
     ai_editor_enabled: bool = True
     # Independent director configuration does not silently enable semantic scoring.
     director_ollama_enabled: bool = False

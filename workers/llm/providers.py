@@ -420,6 +420,19 @@ class OllamaProvider(_LocalHTTPProvider):
         from backend.schemas.editing import EditingSuggestions
 
         output = schema.model_json_schema()
+        from workers.scoring.producer import ProducedEvaluation
+
+        if schema is ProducedEvaluation:
+            identifier = request.get("candidate_id")
+            if not isinstance(identifier, str) or not 1 <= len(identifier) <= 64:
+                raise LLMError("LLM_CONTEXT_INVALID")
+            output["properties"]["candidate_id"]["enum"] = [identifier]
+            if request.get("first_3s_text") is None:
+                output["$defs"]["ProducerRubric"]["properties"]["hook_first_3s"] = {"type": "null"}
+            for name, property_schema in output["$defs"]["ProducerRubric"]["properties"].items():
+                if name != "hook_first_3s" or request.get("first_3s_text") is not None:
+                    property_schema["enum"] = [round(i / 10, 1) for i in range(11)]
+            return output
         if schema is not EditingSuggestions:
             return output
         segments = request.get("segments", [])
@@ -588,7 +601,12 @@ class OllamaProvider(_LocalHTTPProvider):
         catalog = (
             _editor_catalog_snapshot(request) if structured and schema is EditingSuggestions else ()
         )
+        from workers.scoring.producer import ProducedEvaluation, producer_messages
+
         messages = (
+            producer_messages(request)
+            if structured and schema is ProducedEvaluation
+            else
             _structured_messages(request, catalog_indexed=bool(catalog))
             if structured
             else _messages(request)
@@ -615,7 +633,7 @@ class OllamaProvider(_LocalHTTPProvider):
                 "options": {
                     "temperature": 0,
                     "num_predict": self.output_tokens,
-                    "num_ctx": 16384,
+                    "num_ctx": 4096 if structured and schema is ProducedEvaluation else 16384,
                     **({"num_thread": self.cpu_threads} if self.cpu_threads is not None else {}),
                 },
             },

@@ -87,7 +87,8 @@ def publish_editorial(session, job, data):
                 score=item.get("score"),
                 coverage=item.get("coverage", 0),
                 explanation={
-                    k: item.get(k)
+                    **({"producer": item["producer"]} if "producer" in item else {}),
+                    **{k: item.get(k)
                     for k in (
                         "metrics",
                         "weights",
@@ -96,7 +97,7 @@ def publish_editorial(session, job, data):
                         "version",
                         "selected",
                         "llm",
-                    )
+                    )}
                 },
             )
         )
@@ -286,6 +287,7 @@ def clip_document(session, clip, revision=None):
         "coverage": candidate.coverage,
         "reasons": candidate.explanation.get("reasons", []),
         "score_scope": "original_selection",
+        **({"producer": candidate.explanation["producer"]} if "producer" in candidate.explanation else {}),
         "document": {
             k: v for k, v in row.document.items() if k not in {"__ai_edit", "__ai_music", "__history"}
         },

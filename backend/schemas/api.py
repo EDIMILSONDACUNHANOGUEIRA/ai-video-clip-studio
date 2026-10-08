@@ -49,12 +49,22 @@ class ProcessingCreate(BaseModel):
     language: str | None = Field(default=None, pattern="^[a-z]{2,3}$")
     caption_style: str = Field(default="Bold", pattern="^(Minimal|Bold|Podcast|Dynamic|Karaoke|Clean|Hormozi|Neon|Impacto|Caixa)$")
     auto_edit_options: EditingOptions | None = None
+    clip_producer: bool = Field(default=False, strict=True)
 
     @model_validator(mode="after")
     def validate_auto_edit(self):
+        if self.clip_producer and self.pipeline not in {"analysis", "clips"}:
+            raise ValueError("Clip producer requires analysis or clip generation")
         if self.auto_edit_options is not None and self.pipeline != "clips":
             raise ValueError("Automatic editing requires clip generation")
         return self
+
+    @model_serializer(mode="wrap")
+    def legacy_processing(self, handler):
+        values = handler(self)
+        if not self.clip_producer:
+            values.pop("clip_producer", None)
+        return values
 
 
 class RevisionDocument(BaseModel):
