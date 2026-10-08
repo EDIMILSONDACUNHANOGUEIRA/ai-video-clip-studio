@@ -289,7 +289,7 @@ def clip_document(session, clip, revision=None):
         "score_scope": "original_selection",
         **({"producer": candidate.explanation["producer"]} if "producer" in candidate.explanation else {}),
         "document": {
-            k: v for k, v in row.document.items() if k not in {"__ai_edit", "__ai_music", "__history"}
+            k: v for k, v in row.document.items() if k not in {"__ai_edit", "__ai_music", "__history", "__category_package"}
         },
         **({"ai_edit": row.document["__ai_edit"]} if "__ai_edit" in row.document else {}),
         **(

@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_serializer, model_validator
 
 from backend.schemas.advanced_editing import AdvancedEditingOptions
+from backend.schemas.category_package import CategoryPackage
 from backend.schemas.editing import EditingOptions
 from backend.schemas.editor_controls import EditorControls
 from backend.schemas.fonts import CaptionFont
@@ -51,12 +52,15 @@ class ProcessingCreate(BaseModel):
     language: str | None = Field(default=None, pattern="^[a-z]{2,3}$")
     caption_style: str = Field(default="Bold", pattern="^(Minimal|Bold|Podcast|Dynamic|Karaoke|Clean|Hormozi|Neon|Impacto|Caixa)$")
     auto_edit_options: EditingOptions | None = None
+    category_package: CategoryPackage | None = None
     clip_producer: bool = Field(default=False, strict=True)
     output_format: OutputFormat | None = None
     crop_mode: str = Field(default="auto", pattern="^(auto|center|fit|fit_blur|split)$")
 
     @model_validator(mode="after")
     def validate_auto_edit(self):
+        if self.category_package is not None and self.pipeline != "clips":
+            raise ValueError("Category packages require clip generation")
         if self.clip_producer and self.pipeline not in {"analysis", "clips"}:
             raise ValueError("Clip producer requires analysis or clip generation")
         if self.auto_edit_options is not None and self.pipeline != "clips":
@@ -66,6 +70,8 @@ class ProcessingCreate(BaseModel):
     @model_serializer(mode="wrap")
     def legacy_processing(self, handler):
         values = handler(self)
+        if self.category_package is None:
+            values.pop("category_package", None)
         if not self.clip_producer:
             values.pop("clip_producer", None)
         if self.output_format in (None, "9:16"):

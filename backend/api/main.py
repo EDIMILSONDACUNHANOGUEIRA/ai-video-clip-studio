@@ -383,6 +383,20 @@ def create_app(
             if not settings.ai_editor_enabled:
                 raise DomainError("AI_EDITOR_DISABLED", "A edição automática está desativada.", 409)
             configuration["auto_edit_options"] = body.auto_edit_options.model_dump(mode="json")
+        if body.category_package is not None:
+            from workers.ai_editor.category_packages import resolve_package
+
+            if not settings.ai_editor_enabled:
+                raise DomainError("AI_EDITOR_DISABLED", "A edição automática está desativada.", 409)
+            snapshot, options = resolve_package(body.category_package, body.auto_edit_options)
+            configuration["category_package"] = snapshot
+            configuration["auto_edit_options"] = options
+            configuration.update(snapshot["settings"])
+            # Explicit top-level framing/caption choices remain authoritative.
+            for field in ("caption_style", "output_format", "crop_mode"):
+                if field in body.model_fields_set:
+                    configuration[field] = getattr(body, field)
+                    snapshot["settings"][field] = getattr(body, field)
         return job_view(
             jobs.create(
                 project_id, body.video_id, owner, idempotency_key, configuration=configuration

@@ -38,6 +38,10 @@ def initial_document(candidate, configuration):
         "remove_silence": False,
         "silence_min_us": 700_000,
         "silence_padding_us": 150_000,
+        **({"font_family": configuration["font_family"]} if configuration.get("font_family") else {}),
+        **({"font_size": configuration["font_size"], "max_words": configuration["max_words"],
+            "__category_package": configuration["category_package"]}
+           if configuration.get("category_package") else {}),
         **({"output_format": configuration["output_format"]} if configuration.get("output_format") not in (None, "9:16") else {}),
     }
 
@@ -171,7 +175,7 @@ def prepare_editorial(
             Path(audio["path"]) if audio else None,
             transcript,
             duration_us=duration,
-            preset=project_config.get("duration_preset", "auto"),
+            preset=configuration.get("duration_preset", project_config.get("duration_preset", "auto")),
             max_clips=configuration.get("max_clips", 3),
             cancelled=cancelled,
             timeout_seconds=remaining(settings.analysis_timeout_seconds),
@@ -225,7 +229,7 @@ def prepare_editorial(
             bins = analysis.pop("producer_audio_bins", None)
             analysis = produce_clips(
                 analysis, transcript, duration_us=duration,
-                preset=project_config.get("duration_preset", "auto"),
+                preset=configuration.get("duration_preset", project_config.get("duration_preset", "auto")),
                 max_clips=configuration.get("max_clips", 3),
                 provider=producer, model=model, audio_bins=bins, cancelled=cancelled,
                 timeout_seconds=remaining(settings.clip_producer_timeout_seconds),

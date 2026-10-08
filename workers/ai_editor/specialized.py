@@ -25,11 +25,12 @@ class CaptionAgent:
     def configure(self, document, plan, options, disabled=()):
         options = EditingOptions.model_validate(options.model_dump())
         values = dict(document)
-        values.update(
-            caption_style=plan.profile.caption_style,
-            font_size=plan.profile.font_size,
-            max_words=plan.profile.max_words,
-        )
+        if not document.get("__category_package"):
+            values.update(
+                caption_style=plan.profile.caption_style,
+                font_size=plan.profile.font_size,
+                max_words=plan.profile.max_words,
+            )
         if not options.captions or any(
             i in disabled and d.action.type == "caption" for i, d in enumerate(plan.timeline)
         ):

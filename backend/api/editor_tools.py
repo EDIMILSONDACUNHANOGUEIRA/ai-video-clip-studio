@@ -138,6 +138,12 @@ def register_editor_tool_routes(app, sessions, jobs):
 
         return describe_templates()
 
+    @app.get("/v1/editor/category-packages")
+    def category_packages(owner: UUID = Depends(current_user)):
+        from workers.ai_editor.category_packages import describe_packages
+
+        return describe_packages()
+
     def preview_job(clip_id, owner, key, revision, configuration, *, current=None):
         with sessions() as session:
             clip = owned_clip(session, clip_id, owner)
