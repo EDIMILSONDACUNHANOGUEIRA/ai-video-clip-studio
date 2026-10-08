@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_serializer, 
 from backend.schemas.advanced_editing import AdvancedEditingOptions
 from backend.schemas.editing import EditingOptions
 from backend.schemas.editor_controls import EditorControls
+from backend.schemas.fonts import CaptionFont
 from backend.schemas.output import OutputFormat
 
 
@@ -81,6 +82,7 @@ class RevisionDocument(BaseModel):
     end_us: int = Field(gt=0)
     caption_style: str = Field(default="Bold", pattern="^(Minimal|Bold|Podcast|Dynamic|Karaoke|Clean|Hormozi|Neon|Impacto|Caixa)$")
     font_size: int = Field(default=64, ge=28, le=100)
+    font_family: CaptionFont | None = None
     caption_x: float = Field(default=0.5, ge=0.1, le=0.9)
     caption_y: float = Field(default=0.82, ge=0.1, le=0.9)
     max_words: int = Field(default=5, ge=1, le=12)
@@ -106,6 +108,8 @@ class RevisionDocument(BaseModel):
         values = handler(self)
         if self.output_format in (None, "9:16"):
             values.pop("output_format", None)
+        if self.font_family is None:
+            values.pop("font_family", None)
         for key in ("advanced", "editor"):
             if values.get(key) is None:
                 values.pop(key, None)

@@ -8,6 +8,7 @@ from uuid import UUID, uuid5
 
 from fastapi import Depends, File, Form, Header, UploadFile
 from sqlalchemy import select
+from starlette.responses import FileResponse
 
 from backend.api.security import current_user
 from backend.core.errors import DomainError
@@ -22,6 +23,10 @@ MAX_BRAND_BYTES = 8 * 1024 * 1024
 BUILTIN_FONTS = [
     {"name": "DejaVu Sans", "file": "DejaVuSans.ttf"},
     {"name": "DejaVu Sans Bold", "file": "DejaVuSans-Bold.ttf"},
+    {"name": "Poppins", "file": "Poppins-Bold.ttf"},
+    {"name": "Poppins Black", "file": "Poppins-Black.ttf"},
+    {"name": "Anton", "file": "Anton-Regular.ttf"},
+    {"name": "Bebas Neue", "file": "BebasNeue-Regular.ttf"},
 ]
 
 
@@ -85,6 +90,17 @@ def library_entry(row):
 def register_brand_routes(app, sessions):
     storage = app.state.storage
     settings = app.state.settings
+
+    @app.get("/v1/editor/fonts/{font_id}")
+    def font_content(font_id: str, owner: UUID = Depends(current_user)):
+        from workers.captions.renderer import FONT_DIRECTORY, CaptionRenderer
+
+        name = next((item["file"] for item in BUILTIN_FONTS if item["file"].removesuffix(".ttf") == font_id), None)
+        if name is None:
+            raise DomainError("NOT_FOUND", "Fonte não encontrada.", 404)
+        CaptionRenderer().verify_fonts()
+        return FileResponse(FONT_DIRECTORY / name, media_type="font/ttf",
+                            headers={"Cache-Control": "private, max-age=86400"})
 
     @app.get("/v1/projects/{project_id}/brand-kit")
     def get_brand_kit(project_id: UUID, owner: UUID = Depends(current_user)):
@@ -236,7 +252,7 @@ def register_brand_routes(app, sessions):
                 builtin.append({**sound.attribution, "id": f"sfx:{name}", "type": "sfx",
                                 "source": "builtin", "name": name})
         builtin.extend({"id": f"font:{f['file']}", "type": "font", "source": "builtin",
-                        "name": f["name"], "license": "Bitstream Vera / DejaVu (livre)",
+                        "name": f["name"], "license": "Bitstream Vera / DejaVu (livre)" if f["file"].startswith("DejaVu") else "SIL Open Font License 1.1",
                         "origin": "fonte empacotada e verificada por SHA-256"}
                        for f in BUILTIN_FONTS)
         builtin.extend({"id": f"template:{t['category']}", "type": "template",

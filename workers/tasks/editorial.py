@@ -369,6 +369,7 @@ def prepare_editorial(
             "x": document.get("caption_x", 0.5),
             "y": document.get("caption_y", 0.82),
             "max_words": document.get("max_words", 5),
+            **({"font_family": document["font_family"]} if document.get("font_family") else {}),
         }
         crop = {
             "mode": document.get("crop_mode", "auto"),

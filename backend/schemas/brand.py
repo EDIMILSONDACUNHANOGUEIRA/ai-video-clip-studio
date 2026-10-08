@@ -45,7 +45,7 @@ class BrandKit(StrictModel):
     accent_color: HexColor = "#7C5CFF"
     caption_preset: Literal["Minimal", "Bold", "Podcast", "Dynamic", "Karaoke", "Clean", "Hormozi", "Neon", "Impacto", "Caixa"] | None = None
     # Only the bundled, license-verified font family can be rendered.
-    font: Literal["DejaVu Sans", "DejaVu Sans Bold"] = "DejaVu Sans"
+    font: Literal["DejaVu Sans", "DejaVu Sans Bold", "Poppins", "Poppins Black", "Anton", "Bebas Neue"] = "DejaVu Sans"
     logo_asset_id: AssetId | None = None
     watermark: Watermark | None = None
     lower_third: LowerThird | None = None
@@ -71,5 +71,8 @@ class BrandKit(StrictModel):
         if self.caption_preset:
             values["preset"] = self.caption_preset
         if self.font == "DejaVu Sans Bold":
+            values["font_family"] = "DejaVu Sans"
             values["bold"] = True
+        else:
+            values["font_family"] = self.font
         return values

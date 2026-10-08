@@ -46,6 +46,7 @@ const routes: Array<[RegExp, string[]]> = [
   [new RegExp(`^v1/clips/${UUID}/previews$`), ["GET", "POST"]],
   [new RegExp(`^v1/clips/${UUID}/(variants|scene-edits)$`), ["POST"]],
   [/^v1\/editor\/templates$/, ["GET"]],
+  [/^v1\/editor\/fonts\/(DejaVuSans|DejaVuSans-Bold|Poppins-Bold|Poppins-Black|Anton-Regular|BebasNeue-Regular)$/, ["GET"]],
   [new RegExp(`^v1/projects/${UUID}/brand-kit$`), ["GET", "PUT", "DELETE"]],
   [new RegExp(`^v1/projects/${UUID}/brand-assets$`), ["POST"]],
   [new RegExp(`^v1/projects/${UUID}/asset-library$`), ["GET"]],
