@@ -20,7 +20,9 @@ A API não inicia (erro `CLOUD_CONFIGURATION_INVALID` com a lista) se faltar alg
 - `STUDIO_STORAGE_BACKEND=s3` (bucket privado);
 - `STUDIO_COOKIE_SECURE=true` e todas as origens em HTTPS;
 - hosts públicos em `STUDIO_ALLOWED_HOSTS` (não só `localhost`);
-- chaves por conta (`STUDIO_STORAGE_KEY_LAYOUT=user`, o padrão do modo nuvem).
+- chaves por conta (`STUDIO_STORAGE_KEY_LAYOUT=user`, o padrão do modo nuvem);
+- com cadastro aberto: o worker de e-mail (`STUDIO_EMAIL_ENABLED=true`), o endereço público em HTTPS
+  (`STUDIO_PUBLIC_BASE_URL`) e o Cloudflare Turnstile (ver `docs/ACCOUNTS.md`).
 
 ## Contas
 
@@ -29,9 +31,12 @@ A API não inicia (erro `CLOUD_CONFIGURATION_INVALID` com a lista) se faltar alg
 - A entrada responde igual para e-mail desconhecido, senha errada e conta desativada, gasta o mesmo
   tempo nos três casos e bloqueia a conta por 15 minutos após 5 erros (`STUDIO_LOGIN_MAX_ATTEMPTS`,
   `STUDIO_LOGIN_WINDOW_SECONDS`). Sem o Redis para contar as tentativas, a entrada é recusada.
-- A sessão é um cookie assinado, HTTP-only, `SameSite=Strict` e `Secure`, que guarda só o id da conta.
-  Toda requisição confere no banco que a conta existe e está ativa; desativar uma conta derruba a
-  sessão na hora.
+- A sessão é um cookie assinado, HTTP-only, `SameSite=Strict` e `Secure`, que guarda o id da conta, a
+  época da sessão e o token CSRF. Toda requisição confere no banco que a conta existe, está ativa e está
+  na mesma época; desativar a conta, trocar a senha ou o e-mail derruba as sessões na hora. Toda escrita
+  exige o token CSRF da sessão (`docs/SECURITY.md`).
+- Confirmação de e-mail, "esqueci minha senha", troca de senha e de e-mail, exportação dos dados e
+  exclusão da conta: `docs/ACCOUNTS.md`.
 - No modo nuvem o token do operador não autentica nada.
 - Cadastro fechado por padrão (`STUDIO_REGISTRATION_MODE=closed`). O primeiro administrador é criado
   dentro do contêiner da API, com a senha digitada duas vezes no terminal:
