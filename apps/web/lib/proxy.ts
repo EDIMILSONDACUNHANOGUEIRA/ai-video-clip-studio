@@ -17,10 +17,12 @@ const routes: Array<[RegExp, string[]]> = [
   [new RegExp(`^v1/(projects|videos)/${UUID}/deletion-preview$`), ["POST"]],
   [new RegExp(`^v1/deletions/${UUID}/(cancel-jobs|execute)$`), ["POST"]],
   [/^v1\/auth\/session$/, ["POST", "DELETE"]],
-  // Accounts (cloud mode): login page configuration, password login, registration, the account.
-  [/^v1\/auth\/(config|me)$/, ["GET"]],
-  [/^v1\/auth\/(login|register)$/, ["POST"]],
-  [/^v1\/account\/usage$/, ["GET"]],
+  // Accounts (cloud mode): login page configuration, password login, registration, the account,
+  // email links and account changes (docs/ACCOUNTS.md).
+  [/^v1\/auth\/(config|me|csrf)$/, ["GET"]],
+  [/^v1\/auth\/(login|register|password\/(forgot|reset)|email\/(verify|resend|confirm-change))$/, ["POST"]],
+  [/^v1\/account\/(usage|export)$/, ["GET"]],
+  [/^v1\/account\/(password|email|deletion)$/, ["POST"]],
   [new RegExp(`^v1/jobs/${UUID}/cancel$`), ["POST"]],
   [/^v1\/projects$/, ["GET", "POST"]],
   [new RegExp(`^v1/projects/${UUID}$`), ["GET"]],
@@ -91,6 +93,14 @@ function webBoundary(configuration: string | undefined, cloud = process.env.STUD
     origins.add(url.origin); hosts.add(url.host);
   }
   return {origins, hosts};
+}
+
+function clientAddress(value: string | null): string | null {
+  if (!value || value.length > 45) return null;
+  const candidate = value.trim();
+  const ipv4 = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(candidate);
+  const ipv6 = /^[0-9a-fA-F:]{2,45}$/.test(candidate) && candidate.includes(":");
+  return ipv4 || ipv6 ? candidate : null;
 }
 
 function denied(code: string, status: number) {
@@ -195,10 +205,14 @@ export async function proxyRequest(
   }
 
   const headers = new Headers();
-  for (const name of ["content-type", "content-length", "range", "if-range", "if-none-match", "idempotency-key"]) {
+  for (const name of ["content-type", "content-length", "range", "if-range", "if-none-match", "idempotency-key", "x-csrf-token"]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
+  // The gateway overwrites X-Real-IP with the address it saw; the API uses it for limits per address
+  // (docs/SECURITY.md). A value sent by the browser itself never reaches the API under this name.
+  const client = clientAddress(request.headers.get("x-real-ip"));
+  if (client) headers.set("x-studio-client-ip", client);
   const cookie = request.headers.get("cookie")?.split(";").map((value) => value.trim())
     .find((value) => value.startsWith("studio_session="));
   if (cookie) headers.set("cookie", cookie);
@@ -220,7 +234,9 @@ export async function proxyRequest(
       if (!location) return denied("UPSTREAM_REDIRECT_DENIED", 502);
       return new Response(null, { status: 307, headers: { Location: location, "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" } });
     }
-    const outputHeaders = new Headers({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+    // API answers are data, never pages: even if one were opened as a document it could not run anything.
+    const outputHeaders = new Headers({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox", "X-Frame-Options": "DENY" });
     for (const name of ["content-type", "content-length", "content-range", "accept-ranges", "content-disposition", "etag", "last-modified", "x-accel-buffering"]) {
       const value = response.headers.get(name);
       if (value) outputHeaders.set(name, value);

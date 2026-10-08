@@ -1,6 +1,6 @@
 "use client";
 import { useContext, useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, externalUrl } from "@/lib/api";
 import type { Clip, GenerativeStatus } from "@/lib/types";
 import { EditingModeContext } from "./editing-mode";
 
@@ -54,7 +54,7 @@ function GenerativeBrollSection({clip, locked, onStart}: {clip: Clip; locked: bo
         <label>Quadro de partida (s)<input type="number" min={0} max={Math.max(0, length - 0.05)} step={0.1} value={at} onChange={e => setAt(Number(e.target.value))}/></label>
       </div>
       <label>Descrição da cena<input maxLength={300} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Ex.: vista aérea de uma cidade à noite"/></label>
-      {chosen && <p className="micro muted">Licença: <a href={chosen.license_url} target="_blank" rel="noreferrer noopener">{chosen.license}</a>. {chosen.license_notes}</p>}
+      {chosen && <p className="micro muted">Licença: <a href={externalUrl(chosen.license_url)} target="_blank" rel="noreferrer noopener">{chosen.license}</a>. {chosen.license_notes}</p>}
       <label className="check"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)}/>Li a licença deste modelo e assumo o uso do conteúdo gerado.</label>
       <button type="button" className="button secondary" disabled={locked || sending || !accepted || prompt.trim().length < 3} onClick={() => void generate()}>Gerar B-roll</button>
       <p className="micro muted">Gerado no seu computador pelo ComfyUI. O resultado entra na biblioteca como B-roll de 4 s e só é usado se você o posicionar.</p>

@@ -1,6 +1,6 @@
 "use client";
 import { memo, useEffect, useRef, useState } from "react";
-import { api, contentUrl, seconds } from "@/lib/api";
+import { api, contentUrl, externalUrl, seconds } from "@/lib/api";
 import type { AssetCandidate, Clip, ExternalAsset, Job, VisualPlacement } from "@/lib/types";
 import { useAsyncJob } from "./use-async-job";
 import { GenerativeBroll } from "./generative-broll";
@@ -85,7 +85,7 @@ export const AssetPanel = memo(function AssetPanel({clip, disabled, visuals, sou
     {assets.length > 0 && <><label>Inserir visual na posição da fonte (s)<input type="number" step="0.01" min={clip.document.start_us / 1e6} max={clip.document.end_us / 1e6} value={start} onChange={event => setStart(Number(event.target.value))}/></label><p className="muted micro">Visuais preservam o áudio original e as legendas. Sons aprovados são usados quando o plano propõe o mesmo tipo de efeito.</p></>}
     <div className="ai-asset-list">{assets.map(asset => <div key={asset.id}>
       {asset.metadata.kind === "sound" ? <audio controls preload="none" src={contentUrl(asset.content_url)}/> : <video controls preload="none" src={contentUrl(asset.content_url)} aria-label="Prévia do recurso local"/>}
-      <p>{asset.metadata.attribution}</p><a href={asset.metadata.origin} target="_blank" rel="noreferrer noopener">Origem</a>
+      <p>{asset.metadata.attribution}</p><a href={externalUrl(asset.metadata.origin)} target="_blank" rel="noreferrer noopener">Origem</a>
       <button type="button" className="button subtle" onClick={() => choose(asset)}>{sounds.includes(asset.id) || visuals.some(v => v.artifact_id === asset.id) ? "Retirar da edição" : "Usar na edição"}</button>
     </div>)}</div>
     {visuals.map(v => <p key={v.artifact_id}>Visual: {seconds(v.start_us)}–{seconds(v.end_us)} s na fonte.</p>)}

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, externalUrl } from "@/lib/api";
 import { formatBytes } from "@/lib/storage";
 import type { ModelJob, ModelManagerStatus, ModelRow, ModelUninstallPreview } from "@/lib/types";
 import { Icon } from "./icons";
@@ -136,7 +136,7 @@ export function ModelManagerPanel({onClose}: {onClose: () => void}) {
       })}</tbody></table>}
     {installing && <div className="confirm-box" role="group" aria-label={`Confirmar instalação de ${installing.title}`}>
       <p><strong>Instalar {installing.title}?</strong> Serão baixados {formatBytes(installing.missing_bytes)} das fontes oficiais fixadas; cada arquivo é conferido por SHA-256 antes de entrar na pasta de modelos.</p>
-      <p className="micro muted">Licença: <a href={installing.license_url} target="_blank" rel="noreferrer noopener">{installing.license}</a> · {commercial[installing.commercial_use]}.{installing.note ? ` ${installing.note}` : ""}</p>
+      <p className="micro muted">Licença: <a href={externalUrl(installing.license_url)} target="_blank" rel="noreferrer noopener">{installing.license}</a> · {commercial[installing.commercial_use]}.{installing.note ? ` ${installing.note}` : ""}</p>
       <label className="checkbox-row"><input type="checkbox" checked={accepted} onChange={event => setAccepted(event.target.checked)}/>Li a licença deste modelo e autorizo o download.</label>
       <div className="button-row"><button type="button" className="button primary small" disabled={locked || !accepted} onClick={() => void install()}>Confirmar instalação</button>
         <button type="button" className="button secondary small" onClick={() => setInstalling(null)}>Voltar</button></div>
