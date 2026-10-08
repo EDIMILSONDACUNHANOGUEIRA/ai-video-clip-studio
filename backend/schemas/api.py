@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_serializer, 
 from backend.schemas.advanced_editing import AdvancedEditingOptions
 from backend.schemas.editing import EditingOptions
 from backend.schemas.editor_controls import EditorControls
+from backend.schemas.output import OutputFormat
 
 
 class Platform(StrEnum):
@@ -50,6 +51,8 @@ class ProcessingCreate(BaseModel):
     caption_style: str = Field(default="Bold", pattern="^(Minimal|Bold|Podcast|Dynamic|Karaoke|Clean|Hormozi|Neon|Impacto|Caixa)$")
     auto_edit_options: EditingOptions | None = None
     clip_producer: bool = Field(default=False, strict=True)
+    output_format: OutputFormat | None = None
+    crop_mode: str = Field(default="auto", pattern="^(auto|center|fit|fit_blur|split)$")
 
     @model_validator(mode="after")
     def validate_auto_edit(self):
@@ -64,6 +67,10 @@ class ProcessingCreate(BaseModel):
         values = handler(self)
         if not self.clip_producer:
             values.pop("clip_producer", None)
+        if self.output_format in (None, "9:16"):
+            values.pop("output_format", None)
+        if self.crop_mode == "auto":
+            values.pop("crop_mode", None)
         return values
 
 
@@ -77,7 +84,8 @@ class RevisionDocument(BaseModel):
     caption_x: float = Field(default=0.5, ge=0.1, le=0.9)
     caption_y: float = Field(default=0.82, ge=0.1, le=0.9)
     max_words: int = Field(default=5, ge=1, le=12)
-    crop_mode: str = Field(default="auto", pattern="^(auto|center|fit)$")
+    crop_mode: str = Field(default="auto", pattern="^(auto|center|fit|fit_blur|split)$")
+    output_format: OutputFormat | None = None
     zoom: float = Field(default=1, ge=1, le=2)
     crop_x: float | None = Field(default=None, ge=0, le=1)
     crop_y: float | None = Field(default=None, ge=0, le=1)
@@ -96,6 +104,8 @@ class RevisionDocument(BaseModel):
     @model_serializer(mode="wrap")
     def legacy_document(self, handler):
         values = handler(self)
+        if self.output_format in (None, "9:16"):
+            values.pop("output_format", None)
         for key in ("advanced", "editor"):
             if values.get(key) is None:
                 values.pop(key, None)

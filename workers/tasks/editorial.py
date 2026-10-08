@@ -25,7 +25,7 @@ def initial_document(candidate, configuration):
         "caption_x": 0.5,
         "caption_y": 0.82,
         "max_words": 5,
-        "crop_mode": "auto",
+        "crop_mode": configuration.get("crop_mode", "auto"),
         "zoom": 1,
         "crop_x": None,
         "crop_y": None,
@@ -38,6 +38,7 @@ def initial_document(candidate, configuration):
         "remove_silence": False,
         "silence_min_us": 700_000,
         "silence_padding_us": 150_000,
+        **({"output_format": configuration["output_format"]} if configuration.get("output_format") not in (None, "9:16") else {}),
     }
 
 
@@ -292,6 +293,11 @@ def prepare_editorial(
     for index, target in enumerate(render_targets):
         remaining(settings.render_timeout_seconds)
         document = target["document"]
+        from backend.schemas.output import output_size
+
+        canvas = output_size(document.get("output_format"))
+        if preview is not None:
+            preview_size = (preview["width"], round(preview["width"] * canvas[1] / canvas[0] / 2) * 2)
         compiled, ai_report, plan_id, new_ai = None, None, None, False
         if "ai_edit_options" in configuration or document.get("__ai_edit"):
             from workers.tasks.ai_editing import prepare_ai_edit
@@ -540,6 +546,7 @@ def prepare_editorial(
                 segments=caption_segments,
                 style=style,
                 crop=crop,
+                **({"output_format": document["output_format"]} if document.get("output_format") else {}),
                 volume=document.get("volume", 1),
                 keep_intervals=keep_intervals,
                 music=music,
@@ -603,7 +610,7 @@ def prepare_editorial(
                         or document.get("music_asset_id")
                         or compiled.sounds
                     ),
-                    expected_size=preview_size or (1080, 1920),
+                    expected_size=preview_size or canvas,
                 )
                 return measure_render(
                     result,
@@ -661,7 +668,7 @@ def prepare_editorial(
                         or document.get("music_asset_id")
                         or compiled.sounds
                     ),
-                    expected_size=preview_size or (1080, 1920),
+                    expected_size=preview_size or canvas,
                 )
                 .model_dump(mode="json")
             )
@@ -709,7 +716,7 @@ def prepare_editorial(
                 FFmpegRunner(settings.ffmpeg_path, settings.ffprobe_path,
                              remaining(settings.render_timeout_seconds)),
                 Path(result["path"]), workspace / f"clip-{index + 1}-branded.mp4",
-                intro=intro, outro=outro,
+                intro=intro, outro=outro, output_format=document.get("output_format"),
             )
             branded_id = str(uuid4())
             items.append(

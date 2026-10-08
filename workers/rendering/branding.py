@@ -14,10 +14,13 @@ from workers.rendering.media import FFmpegRunner, MediaError, MediaProbe, _desti
 MAX_BRAND_CLIP_US = 10_000_000
 
 
-def branded_export(runner: FFmpegRunner, main: Path, destination: Path, *, intro=None, outro=None):
+def branded_export(runner: FFmpegRunner, main: Path, destination: Path, *, intro=None, outro=None, output_format=None):
     if intro is None and outro is None:
         raise MediaError("BRANDED_EXPORT_EMPTY", "Defina uma intro ou um outro no kit da marca.")
     probe = MediaProbe(runner)
+    from backend.schemas.output import output_size
+
+    width, height = output_size(output_format)
     main = _source(main)
     destination = _destination(destination, main)
     parts = [p for p in (intro, main, outro) if p is not None]
@@ -33,8 +36,8 @@ def branded_export(runner: FFmpegRunner, main: Path, destination: Path, *, intro
     for index, item in enumerate(metadata):
         seconds = item["duration_us"] / 1e6
         filters.append(
-            f"[{index}:{item['video_stream_index']}]scale=1080:1920:force_original_aspect_ratio=decrease,"
-            "pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,"
+            f"[{index}:{item['video_stream_index']}]scale={width}:{height}:force_original_aspect_ratio=decrease,"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,"
             f"trim=duration={seconds:.6f},setpts=PTS-STARTPTS[v{index}]"
         )
         if index == main_index and item["has_audio"]:
@@ -57,7 +60,7 @@ def branded_export(runner: FFmpegRunner, main: Path, destination: Path, *, intro
     output = probe.inspect(destination, max_duration_seconds=330)
     expected = sum(item["duration_us"] for item in metadata)
     if (
-        (output["width"], output["height"]) != (1080, 1920)
+        (output["width"], output["height"]) != (width, height)
         or Fraction(output["avg_frame_rate"]) != 30
         or not output["has_audio"]
         or abs(output["duration_us"] - expected) > 150_000

@@ -63,18 +63,23 @@ def _center(points, relative_us):
     return current["x"], current["y"]
 
 
-def _project(region, time_us, crop, width, height, start_us):
-    if crop["mode"] == "fit":
-        scale = min(1080 / width, 1920 / height)
+def _project(region, time_us, crop, width, height, start_us, canvas=(1080, 1920)):
+    out_width, out_height = canvas
+    split = crop["mode"] == "split"
+    half = out_height // 4 * 2
+    if split:
+        out_height = half
+    if crop["mode"] in {"fit", "fit_blur"}:
+        scale = min(out_width / width, out_height / height)
         display_width, display_height = width * scale, height * scale
-        left, top = (1080 - display_width) / 2, (1920 - display_height) / 2
-        x = (left + region.x * display_width) / 1080
-        y = (top + region.y * display_height) / 1920
-        w, h = region.width * display_width / 1080, region.height * display_height / 1920
+        left, top = (out_width - display_width) / 2, (out_height - display_height) / 2
+        x = (left + region.x * display_width) / out_width
+        y = (top + region.y * display_height) / out_height
+        w, h = region.width * display_width / out_width, region.height * display_height / out_height
     else:
         # Match the renderer's even-pixel crop, including zoom and edge clamp.
-        crop_width = max(2, math.floor(min(width, height * 9 / 16) / crop["zoom"] / 2) * 2)
-        crop_height = max(2, math.floor(min(height, width * 16 / 9) / crop["zoom"] / 2) * 2)
+        crop_width = max(2, math.floor(min(width, height * out_width / out_height) / crop["zoom"] / 2) * 2)
+        crop_height = max(2, math.floor(min(height, width * out_height / out_width) / crop["zoom"] / 2) * 2)
         center_x, center_y = _center(crop["keyframes"], time_us - start_us)
         left = max(0, min(width - crop_width, width * center_x - crop_width / 2))
         top = max(0, min(height - crop_height, height * center_y - crop_height / 2))
@@ -84,6 +89,8 @@ def _project(region, time_us, crop, width, height, start_us):
     x, y = max(0.0, x), max(0.0, y)
     if right <= x or bottom <= y:
         return None
+    if split:
+        y, bottom = y * half / canvas[1], bottom * half / canvas[1]
     return ProjectedSubjectRegion(
         time_us=time_us,
         kind=region.kind,
@@ -112,7 +119,10 @@ def _effective_crop(plan, duration_us):
     values = {key: value for key, value in plan.items() if key in {
         "mode", "zoom", "x", "y", "keyframes", "coordinates"
     }}
-    if values.get("mode") in {"center", "fit"} and values.get("keyframes"):
+    split = values.get("mode") == "split"
+    if split:
+        values["mode"] = "track"
+    if values.get("mode") in {"center", "fit", "fit_blur"} and values.get("keyframes"):
         points = values["keyframes"]
         if (
             not isinstance(points, list)
@@ -127,7 +137,8 @@ def _effective_crop(plan, duration_us):
         point = points[0]
         values.pop("keyframes")
         values.update(x=point.get("x"), y=point.get("y"))
-    return normalize_crop(values, duration_us)
+    result = normalize_crop(values, duration_us)
+    return {**result, "mode": "split"} if split else result
 
 
 class SubjectAwareLayoutAgent:
@@ -144,8 +155,12 @@ class SubjectAwareLayoutAgent:
         end_us,
         *,
         manual_position=False,
+        canvas=(1080, 1920),
     ):
         options = caption_style(style)
+        from backend.schemas.output import validate_canvas
+
+        canvas = validate_canvas(canvas)
         if (
             type(manual_position) is not bool
             or type(start_us) is not int
@@ -166,7 +181,7 @@ class SubjectAwareLayoutAgent:
         text_height = min(
             0.35,
             max(0.12, 2 * (options["font_size"] + 2 * options["outline"] + options["shadow"])
-                * 1.35 / 1920),
+                * 1.35 / canvas[1]),
         )
         base = {
             "style": options,
@@ -203,12 +218,21 @@ class SubjectAwareLayoutAgent:
                 )
             for region in regions:
                 projected = _project(
-                    region, frame.time_us, crop, source_width, source_height, start_us
+                    region, frame.time_us, crop, source_width, source_height, start_us, canvas
                 )
                 if projected is None:
                     outside = True
                 else:
                     observed.append(projected)
+                if crop["mode"] == "split":
+                    half = canvas[1] // 4 * 2
+                    lower = _project(region, frame.time_us, {**crop, "mode": "fit"},
+                                     source_width, source_height, start_us, (canvas[0], canvas[1] - half))
+                    if lower is not None:
+                        observed.append(lower.model_copy(update={
+                            "y": half / canvas[1] + lower.y * (canvas[1] - half) / canvas[1],
+                            "height": lower.height * (canvas[1] - half) / canvas[1],
+                        }))
         warnings = ["SUBJECT_LAYOUT_SPARSE_EVIDENCE", "CAPTION_LAYOUT_ESTIMATED_BOUNDS"]
         if outside:
             warnings.append("SUBJECT_LAYOUT_REGION_OUTSIDE_CROP")

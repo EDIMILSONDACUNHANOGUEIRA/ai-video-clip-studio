@@ -20,7 +20,7 @@ def _zoom_term(effect):
     return f"+{effect.scale - 1:.6f}*{gate}*{u}*{u}*(3-2*{u})"
 
 
-def video_effect_filter(effects):
+def video_effect_filter(effects, canvas=(1080, 1920)):
     if effects is None:
         return ""
     zooms = [e for e in effects.items if e.type == "zoom"]
@@ -28,7 +28,7 @@ def video_effect_filter(effects):
     if zooms:
         expression = "1" + "".join(_zoom_term(e) for e in zooms)
         filters.append(
-            f"zoompan=z='{expression}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30"
+            f"zoompan=z='{expression}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={canvas[0]}x{canvas[1]}:fps=30"
         )
     for effect in effects.items:
         if effect.type != "transition":

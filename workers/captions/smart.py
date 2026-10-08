@@ -140,22 +140,26 @@ def metrics(path: str) -> FontMetrics:
     return FontMetrics(Path(path))
 
 
-def line_capacity(x: float) -> float:
+def line_capacity(x: float, width=PLAY_WIDTH) -> float:
     """Widest centered line (\\an5) that stays inside the horizontal safe area."""
-    center = x * PLAY_WIDTH
-    return max(1.0, 2 * min(center - SAFE_MARGIN_X, PLAY_WIDTH - SAFE_MARGIN_X - center))
+    center = x * width
+    margin = round(0.06 * width)
+    return max(1.0, 2 * min(center - margin, width - margin - center))
 
 
 class SmartLayout:
-    def __init__(self, options: dict, smart: dict, font_directory: Path):
+    def __init__(self, options: dict, smart: dict, font_directory: Path, *, canvas=(1080, 1920)):
         self.options, self.smart = options, smart
+        from backend.schemas.output import validate_canvas
+
+        self.width, self.height = validate_canvas(canvas)
         from workers.captions.renderer import font_file
 
         # Measure with the same file libass will draw, or wrapping would be wrong.
         self.font = metrics(str(Path(font_directory) / font_file(options)))
         self.size = options["font_size"]
         self.border = 2 * options["outline"] + options["shadow"]
-        self.capacity = line_capacity(options["x"])
+        self.capacity = line_capacity(options["x"], self.width)
         self.max_lines = smart["max_lines"]
 
     def measure(self, words: list[str], size: float | None = None) -> float:
@@ -224,9 +228,9 @@ class SmartLayout:
             # One indivisible word wider than the safe width: shrink this cue only.
             size = max(MIN_FONT_SIZE, math.floor(self.size * self.capacity / widest))
         height = len(lines) * size * 1.2 + self.border
-        center = y * PLAY_HEIGHT
-        top = SAFE_MARGIN_Y + height / 2
-        bottom = PLAY_HEIGHT - SAFE_MARGIN_Y - height / 2
+        center = y * self.height
+        top = round(0.06 * self.height) + height / 2
+        bottom = self.height - round(0.06 * self.height) - height / 2
         clamped = min(max(center, top), bottom)
         return {
             "lines": lines,
@@ -234,8 +238,8 @@ class SmartLayout:
             "scaled": size != self.size,
             "y_px": round(clamped),
             "moved_for_safe_area": round(clamped) != round(center),
-            "width": min(widest, self.capacity) / PLAY_WIDTH,
-            "height": height / PLAY_HEIGHT,
+            "width": min(widest, self.capacity) / self.width,
+            "height": height / self.height,
         }
 
 
@@ -274,11 +278,11 @@ def speaker_for(cue: dict, turns: list[dict]) -> str | None:
     return label if best * 2 > cue["end_us"] - cue["start_us"] else None
 
 
-def overlaps(geometry: dict, x: float, region: dict) -> bool:
+def overlaps(geometry: dict, x: float, region: dict, canvas_height=PLAY_HEIGHT) -> bool:
     margin = 0.025 if region["kind"] in {"face", "head"} else 0.015
     left, right = x - geometry["width"] / 2, x + geometry["width"] / 2
-    top = geometry["y_px"] / PLAY_HEIGHT - geometry["height"] / 2
-    bottom = geometry["y_px"] / PLAY_HEIGHT + geometry["height"] / 2
+    top = geometry["y_px"] / canvas_height - geometry["height"] / 2
+    bottom = geometry["y_px"] / canvas_height + geometry["height"] / 2
     return (
         left < region["x"] + region["width"] + margin
         and right > region["x"] - margin
@@ -295,12 +299,12 @@ def clear_position(layout: SmartLayout, words: list[str], cue: dict, regions: li
     ]
     preferred = layout.options["y"]
     geometry = layout.geometry(words, preferred)
-    if not nearby or not any(overlaps(geometry, layout.options["x"], r) for r in nearby):
+    if not nearby or not any(overlaps(geometry, layout.options["x"], r, layout.height) for r in nearby):
         return geometry, False
     for y in POSITION_CANDIDATES:
         if y == preferred:
             continue
         candidate = layout.geometry(words, y)
-        if not any(overlaps(candidate, layout.options["x"], r) for r in nearby):
+        if not any(overlaps(candidate, layout.options["x"], r, layout.height) for r in nearby):
             return candidate, True
     return geometry, False

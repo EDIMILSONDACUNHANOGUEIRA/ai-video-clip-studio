@@ -75,7 +75,7 @@ def normalize_crop(crop: dict | None, duration_us: int) -> dict:
     }:
         raise _invalid()
     mode = crop.get("mode", "auto")
-    if not isinstance(mode, str) or mode not in {"auto", "center", "fit", "track"}:
+    if not isinstance(mode, str) or mode not in {"auto", "center", "fit", "fit_blur", "split", "track"}:
         raise _invalid()
     zoom = _number(crop.get("zoom", 1), 1, 2)
     x, y = _number(crop.get("x", 0.5)), _number(crop.get("y", 0.5))
@@ -136,18 +136,44 @@ def _expression(points: list[dict], axis: str) -> str:
     return expression
 
 
-def crop_filter(plan: dict) -> str:
+def crop_filter(plan: dict, canvas=(1080, 1920)) -> str:
     """Private bounded numbers become a filter; caller text cannot enter it."""
+    from backend.schemas.output import validate_canvas
+
+    width, height = validate_canvas(canvas)
+    if plan["mode"] == "fit_blur":
+        return (
+            "split=2[layout_bg][layout_fg];"
+            f"[layout_bg]scale={width}:{height}:force_original_aspect_ratio=increase,"
+            f"crop={width}:{height},gblur=sigma=24[layout_blur];"
+            f"[layout_fg]scale={width}:{height}:force_original_aspect_ratio=decrease[layout_sharp];"
+            "[layout_blur][layout_sharp]overlay=(W-w)/2:(H-h)/2,setsar=1"
+        )
+    if plan["mode"] == "split":
+        half = height // 4 * 2
+        face = _crop_expression({**plan, "mode": "track"}, width, half)
+        return (
+            "split=2[layout_face][layout_screen];"
+            f"[layout_face]{face}[layout_top];"
+            f"[layout_screen]scale={width}:{height-half}:force_original_aspect_ratio=decrease,"
+            f"pad={width}:{height-half}:(ow-iw)/2:(oh-ih)/2:color=black[layout_bottom];"
+            "[layout_top][layout_bottom]vstack=inputs=2,setsar=1"
+        )
     if plan["mode"] == "fit":
-        return "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1"
+        return f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1"
+    return _crop_expression(plan, width, height)
+
+
+def _crop_expression(plan, width, height):
     zoom = plan["zoom"]
     points = plan["keyframes"]
     x, y = _expression(points, "x"), _expression(points, "y")
+    a, b = (9, 16) if (width, height) == (1080, 1920) else (width, height)
     return (
-        f"crop=w='max(2,trunc(min(iw,ih*9/16)/{zoom:.8f}/2)*2)'"
-        f":h='max(2,trunc(min(ih,iw*16/9)/{zoom:.8f}/2)*2)'"
+        f"crop=w='max(2,trunc(min(iw,ih*{a}/{b})/{zoom:.8f}/2)*2)'"
+        f":h='max(2,trunc(min(ih,iw*{b}/{a})/{zoom:.8f}/2)*2)'"
         f":x='max(0,min(iw-ow,iw*({x})-ow/2))'"
-        f":y='max(0,min(ih-oh,ih*({y})-oh/2))',scale=1080:1920,setsar=1"
+        f":y='max(0,min(ih-oh,ih*({y})-oh/2))',scale={width}:{height},setsar=1"
     )
 
 
@@ -205,7 +231,8 @@ class ReframePlanner:
             raise _invalid()
         duration = end_us - start_us
         options = normalize_crop(crop, duration)
-        if options["mode"] != "auto":
+        split_layout = options["mode"] == "split"
+        if options["mode"] not in {"auto", "split"}:
             return {
                 **options,
                 "method": "manual" if options["mode"] == "track" else options["mode"],
@@ -221,7 +248,7 @@ class ReframePlanner:
         if cv2 is None or np is None:
             return {
                 **options,
-                "mode": "center",
+                "mode": "split" if split_layout else "center",
                 "method": "center",
                 "analyzed_frames": 0,
                 "face_frames": 0,
@@ -365,7 +392,7 @@ class ReframePlanner:
                 points[i] = {**points[i], "x": first["x"], "y": first["y"]}
         return {
             **options,
-            "mode": "track",
+            "mode": "split" if split_layout else "track",
             "keyframes": points,
             "method": "haar_face_hold",
             "analyzed_frames": analyzed_frames,

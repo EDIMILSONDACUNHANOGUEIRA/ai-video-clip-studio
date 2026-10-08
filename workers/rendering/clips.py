@@ -122,18 +122,19 @@ def _branding(value):
     return watermark, value.get("lower_third"), motion
 
 
-def watermark_filter(watermark, index):
-    width = max(16, round(1080 * watermark["scale"] / 2) * 2)
+def watermark_filter(watermark, index, canvas=(1080, 1920)):
+    width = max(16, round(canvas[0] * watermark["scale"] / 2) * 2)
     return (
         f"[{index}:v]scale=w={width}:h=-2,format=rgba,"
         f"colorchannelmixer=aa={watermark['opacity']:.3f}[watermark]"
     )
 
 
-def watermark_overlay(watermark):
+def watermark_overlay(watermark, canvas=(1080, 1920)):
     # 6% safe margin, matching the caption/subject safe area.
-    x = "65" if watermark["position"].endswith("left") else "main_w-overlay_w-65"
-    y = "115" if watermark["position"].startswith("top") else "main_h-overlay_h-115"
+    margin_x, margin_y = round(.06 * canvas[0]), round(.06 * canvas[1])
+    x = str(margin_x) if watermark["position"].endswith("left") else f"main_w-overlay_w-{margin_x}"
+    y = str(margin_y) if watermark["position"].startswith("top") else f"main_h-overlay_h-{margin_y}"
     return f"overlay=x={x}:y={y}:shortest=1:eof_action=pass"
 
 
@@ -151,6 +152,7 @@ def _edited_filters(
     timing_audio: bool = False,
     voice_filter: str = "",
     voice_override_index: int | None = None,
+    canvas=(1080, 1920),
 ) -> list[str]:
     """Crop at original time, then concatenate AV spans, then optionally mix music."""
     spans, origin = edl["intervals"], metadata["canonical_origin_us"]
@@ -161,7 +163,7 @@ def _edited_filters(
     filters = [
         f"[0:{metadata['video_stream_index']}]trim=start={start:.6f}:end={end:.6f},"
         f"setpts=PTS-{start:.6f}/TB,scale=w='max(2,trunc(iw*sar/2)*2)':h=ih,setsar=1,"
-        + crop_filter(plan)
+        + crop_filter(plan, canvas)
         + f",split={count}"
         + "".join(f"[vs{i}]" for i in range(count))
     ]
@@ -262,6 +264,7 @@ class ClipRenderer:
         speaker_turns: list[dict] | None = None,
         preview_width: int | None = None,
         branding: dict | None = None,
+        output_format: str | None = None,
     ) -> dict:
         start_us, end_us = _interval(start_us, end_us)
         edl = edit_decision_list(start_us, end_us, keep_intervals)
@@ -324,6 +327,7 @@ class ClipRenderer:
                     speaker_turns,
                     preview_width,
                     branding,
+                    output_format,
                 )
         finally:
             self.runner.total_deadline = previous_deadline
@@ -355,12 +359,19 @@ class ClipRenderer:
         speaker_turns=None,
         preview_width=None,
         branding=None,
+        output_format=None,
     ):
         watermark, lower_third, motion = _branding(branding)
         if preview_width not in (None, 360, 540):
             raise MediaError("PREVIEW_SIZE_INVALID", "A prévia aceita 360p ou 540p.")
         # Low-resolution preview: same graph and captions, scaled at the very end.
-        size = (1080, 1920) if preview_width is None else (preview_width, preview_width * 16 // 9)
+        from backend.schemas.output import output_size
+
+        try:
+            canvas = output_size(output_format)
+        except ValueError:
+            raise MediaError("OUTPUT_FORMAT_INVALID", "Formato de saída inválido.") from None
+        size = canvas if preview_width is None else (preview_width, round(preview_width * canvas[1] / canvas[0] / 2) * 2)
         downscale = "" if preview_width is None else f",scale={size[0]}:{size[1]}:flags=bilinear"
         source = _source(source)
         destination = _destination(destination, source)
@@ -451,6 +462,7 @@ class ClipRenderer:
                     style, subject_visual, plan,
                     source_width=display_width, source_height=display_height,
                     start_us=start_us, end_us=end_us,
+                    canvas=canvas,
                 )
                 style = subject_layout.style
                 warnings.extend(subject_layout.warnings)
@@ -472,6 +484,7 @@ class ClipRenderer:
             warnings.extend(caption_warnings)
         captions = caption_renderer.write(
             caption_directory,
+            canvas=canvas,
             start_us=0 if edited else start_us,
             end_us=edl["output_duration_us"] if edited else end_us,
             words=words,
@@ -554,7 +567,7 @@ class ClipRenderer:
         video_filter = (
             f"[0:{metadata['video_stream_index']}]trim=start={absolute_start:.6f}:end={absolute_end:.6f},"
             "setpts=PTS-STARTPTS,scale=w='max(2,trunc(iw*sar/2)*2)':h=ih,setsar=1,"
-            + crop_filter(plan)
+            + crop_filter(plan, canvas)
             + ",fps=30,format=yuv420p,"
             + color_filter
             + "ass=filename="
@@ -585,7 +598,7 @@ class ClipRenderer:
         ):
             filters = _edited_filters(
                 metadata, edl, plan, volume, music_options, bool(sound_inputs), voice_filter,
-                voice_override_index,
+                voice_override_index, canvas,
             )
             filters = mix_sound_filters(
                 filters,
@@ -594,11 +607,11 @@ class ClipRenderer:
                 duration_us=edl["output_duration_us"],
             )
             video_label = visual_filters(
-                filters, visual_inputs, first_input=(2 if music_options else 1) + len(sound_inputs)
+                filters, visual_inputs, first_input=(2 if music_options else 1) + len(sound_inputs), canvas=canvas
             )
             graded = (
                 f"[{video_label}]fps=30,"
-                + video_effect_filter(effects)
+                + video_effect_filter(effects, canvas)
                 + creative_filter
                 + color_filter
                 + "format=yuv420p,"
@@ -606,13 +619,17 @@ class ClipRenderer:
             if watermark is not None:
                 # The logo sits above effects/grade and below captions.
                 filters.append(graded[:-1] + "[prewatermark]")
-                filters.append(watermark_filter(watermark, watermark_index))
-                graded = "[prewatermark][watermark]" + watermark_overlay(watermark) + ",format=yuv420p,"
+                filters.append(watermark_filter(watermark, watermark_index, canvas))
+                graded = "[prewatermark][watermark]" + watermark_overlay(watermark, canvas) + ",format=yuv420p,"
             if motion is not None:
                 # The animated lower third sits where the static one would: above the logo,
                 # below the captions.
                 filters.append(graded[:-1] + "[premotion]")
-                graded = f"[premotion][{motion_index}:v]" + motion_overlay() + ",format=yuv420p,"
+                motion_label = f"{motion_index}:v"
+                if canvas != (1080, 1920):
+                    filters.append(f"[{motion_label}]scale={canvas[0]}:{canvas[1]}[motion_canvas]")
+                    motion_label = "motion_canvas"
+                graded = f"[premotion][{motion_label}]" + motion_overlay() + ",format=yuv420p,"
             filters.append(
                 graded
                 + "ass=filename="

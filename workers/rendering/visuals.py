@@ -45,15 +45,19 @@ def prepare_visuals(cues, directory, runner, duration_us):
     return prepared
 
 
-def visual_filters(filters, prepared, *, first_input):
+def visual_filters(filters, prepared, *, first_input, canvas=(1080, 1920)):
     label = "joinedv"
     for index, item in enumerate(prepared):
         cue = item["cue"]
+        resize = "" if canvas == (1080, 1920) else (
+            f"scale={canvas[0]}:{canvas[1]}:force_original_aspect_ratio=decrease,"
+            f"pad={canvas[0]}:{canvas[1]}:(ow-iw)/2:(oh-ih)/2:color=black,"
+        )
         start, end = cue.start_us / 1e6, cue.end_us / 1e6
         filters.append(
             f"[{first_input + index}:{item['metadata']['video_stream_index']}]"
             f"trim=start=0:end={end - start:.6f},setpts=PTS-STARTPTS+{start:.6f}/TB,"
-            f"fps=30,format=yuv420p[visual{index}]"
+            f"fps=30,{resize}format=yuv420p[visual{index}]"
         )
         filters.append(
             f"[{label}][visual{index}]overlay=x=0:y=0:eof_action=pass:repeatlast=0:"

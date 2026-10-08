@@ -11,6 +11,8 @@ export function normalizeClip(clip: Clip): Clip { return { ...clip, document: no
 
 export function validateRevision(document: Revision, sourceDuration: number): string | null {
   const bounded = (value: number, minimum: number, maximum: number) => Number.isFinite(value) && value >= minimum && value <= maximum;
+  if (document.output_format != null && !["9:16","4:5","1:1","16:9"].includes(document.output_format)) return "Selecione um formato de saída válido.";
+  if (!["auto","center","fit","fit_blur","split"].includes(document.crop_mode)) return "Selecione um enquadramento válido.";
   if (!Number.isSafeInteger(document.start_us) || !Number.isSafeInteger(document.end_us)
       || document.start_us < 0 || document.end_us > sourceDuration || document.end_us <= document.start_us
       || document.end_us - document.start_us > 120_000_000) return "Informe um trecho de até 120 s dentro do vídeo original.";

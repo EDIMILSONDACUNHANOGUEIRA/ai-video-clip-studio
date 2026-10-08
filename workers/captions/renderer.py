@@ -343,7 +343,11 @@ class CaptionRenderer:
         speaker_turns: list[dict] | None = None,
         subject_regions: list[dict] | None = None,
         lower_third: dict | None = None,
+        canvas: tuple[int, int] = (1080, 1920),
     ) -> dict:
+        from backend.schemas.output import validate_canvas
+
+        canvas = validate_canvas(canvas)
         start_us = _integer(start_us, 0, 86_400_000_000)
         end_us = _integer(end_us, 1, 86_400_000_000)
         if end_us <= start_us:
@@ -409,7 +413,7 @@ class CaptionRenderer:
                 for r in _regions(subject_regions)
                 if start_us <= r["time_us"] < end_us
             ]
-            layout = SmartLayout(options, smart_options(smart), self.font_directory)
+            layout = SmartLayout(options, smart_options(smart), self.font_directory, canvas=canvas)
         if layout is not None and word_items:
             cues = layout.group(word_items, options["max_words"], relative_breaks)
         else:
@@ -442,8 +446,8 @@ class CaptionRenderer:
             [
                 "[Script Info]",
                 "ScriptType: v4.00+",
-                "PlayResX: 1080",
-                "PlayResY: 1920",
+                f"PlayResX: {canvas[0]}",
+                f"PlayResY: {canvas[1]}",
                 "WrapStyle: 0",
                 "ScaledBorderAndShadow: yes",
                 "",
@@ -488,7 +492,7 @@ class CaptionRenderer:
         )
         ass_lines, srt_lines, vtt_lines = [header], [], ["WEBVTT", ""]
         if lower_third is not None:
-            ass_lines = self._lower_third(header, lower_third, end_us - start_us)
+            ass_lines = self._lower_third(header, lower_third, end_us - start_us, canvas=canvas)
         applied_highlights = []
         report = None
         if layout is not None:
@@ -545,9 +549,9 @@ class CaptionRenderer:
                 )
             position = (
                 "{\\an5\\pos("
-                + str(round(options["x"] * 1080))
+                + str(round(options["x"] * canvas[0]))
                 + ","
-                + str(round(options["y"] * 1920))
+                + str(round(options["y"] * canvas[1]))
                 + ")}"
             )
             if options["preset"] == "Dynamic":
@@ -656,7 +660,7 @@ class CaptionRenderer:
         }
 
     @staticmethod
-    def _lower_third(header, value, duration_us):
+    def _lower_third(header, value, duration_us, canvas=(1080, 1920)):
         """Brand name card in the lower-left safe area; text is escaped data."""
         if not isinstance(value, dict) or set(value) - {
             "title", "subtitle", "duration_us", "text_color", "accent_color"
@@ -679,7 +683,8 @@ class CaptionRenderer:
                 _color(colors["text_color"]), _color(colors["text_color"]),
                 _color(colors["accent_color"]), _color(colors["accent_color"], "30"),
                 "-1", "0", "0", "0", "100", "100", "0", "0", "3", "14", "0", "1",
-                "70", "70", "300", "1",
+                str(round(70 * canvas[0] / 1080)), str(round(70 * canvas[0] / 1080)),
+                str(round(300 * canvas[1] / 1920)), "1",
             ])
         )
         lines = header.split("\n")
@@ -781,7 +786,7 @@ class CaptionRenderer:
         report["safe_area_moves"] += int(geometry["moved_for_safe_area"])
         split = len(geometry["lines"][0])
         base = cue.get("speaker_color", options["primary_color"])
-        prefix = "{\\an5\\pos(" + str(round(options["x"] * 1080)) + "," + str(geometry["y_px"]) + ")}"
+        prefix = "{\\an5\\pos(" + str(round(options["x"] * layout.width)) + "," + str(geometry["y_px"]) + ")}"
         if geometry["scaled"]:
             prefix += "{\\fs" + str(geometry["font_size"]) + "}"
         if base != options["primary_color"]:
