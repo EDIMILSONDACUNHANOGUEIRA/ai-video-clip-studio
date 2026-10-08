@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, durationLabel } from "@/lib/api";
 import { formatBytes } from "@/lib/storage";
-import type { AssetLibrary, BrandKit, CaptionStyle, LibraryAsset, MotionStatus, Watermark } from "@/lib/types";
+import { captionStyles, type AssetLibrary, type BrandKit, type CaptionStyle, type LibraryAsset, type MotionStatus, type Watermark } from "@/lib/types";
 import { Icon } from "./icons";
 import { useDialog } from "./use-dialog";
 
@@ -96,7 +96,7 @@ export function BrandKitPanel({projectId, projectTitle, onClose}: {projectId: st
     <fieldset disabled={busy}><legend>Brand Kit {saved ? "· salvo" : "· não configurado"}</legend>
       <label>Nome da marca<input value={draft.name} maxLength={60} onChange={event => field("name", event.target.value)}/></label>
       <div className="field-grid">{colorLabels.map(([key, label]) => <label key={key}>{`Cor: ${label.toLowerCase()}`}<input type="color" value={draft[key]} onChange={event => field(key, event.target.value.toUpperCase())}/></label>)}</div>
-      <div className="field-grid"><label>Estilo de legenda<select value={draft.caption_preset ?? ""} onChange={event => field("caption_preset", (event.target.value || null) as CaptionStyle | null)}><option value="">Manter o estilo da revisão</option>{["Minimal", "Bold", "Podcast", "Dynamic", "Karaoke", "Clean"].map(style => <option key={style}>{style}</option>)}</select></label>
+      <div className="field-grid"><label>Estilo de legenda<select value={draft.caption_preset ?? ""} onChange={event => field("caption_preset", (event.target.value || null) as CaptionStyle | null)}><option value="">Manter o estilo da revisão</option>{captionStyles.map(style => <option key={style}>{style}</option>)}</select></label>
         <label>Fonte<select value={draft.font} onChange={event => field("font", event.target.value as BrandKit["font"])}><option>DejaVu Sans</option><option>DejaVu Sans Bold</option></select></label></div>
       <p className="muted micro">Somente fontes empacotadas e verificadas são renderizadas; envio de fontes não é aceito por segurança.</p>
       <label>Logo<select value={draft.logo_asset_id ?? ""} onChange={event => field("logo_asset_id", event.target.value || null)}><option value="">Sem logo</option>{imageOptions}</select></label>

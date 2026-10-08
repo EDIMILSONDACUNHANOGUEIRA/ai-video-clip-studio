@@ -1,6 +1,7 @@
 export type Platform = "tiktok" | "youtube_shorts" | "instagram_reels";
 export type Preset = "auto" | "15_30" | "30_60" | "60_90";
-export type CaptionStyle = "Minimal" | "Bold" | "Podcast" | "Dynamic" | "Karaoke" | "Clean";
+export const captionStyles = ["Minimal", "Bold", "Podcast", "Dynamic", "Karaoke", "Clean", "Hormozi", "Neon", "Impacto", "Caixa"] as const;
+export type CaptionStyle = (typeof captionStyles)[number];
 export type Project = { id: string; title: string; platform: Platform; duration_preset: Preset; style: string; created_at: string };
 export type Video = { id: string; project_id: string; status: string; bytes: number; duration_us: number | null; error_code: string | null; upload_complete?: boolean };
 export type Artifact = { id: string; content_url: string; mime_type?: string; kind?: string; metadata?: RenderMetadata };

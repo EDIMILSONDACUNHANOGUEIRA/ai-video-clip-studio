@@ -23,9 +23,52 @@ _PRESETS = {
     "Bold": {"font_size": 68, "max_words": 5, "bold": True, "outline": 4},
     "Podcast": {"font_size": 58, "max_words": 6, "background": True, "outline": 6},
     "Dynamic": {"font_size": 68, "max_words": 3, "bold": True, "outline": 4},
-    "Karaoke": {"font_size": 64, "max_words": 6, "bold": True, "outline": 3},
+    "Karaoke": {"font_size": 64, "max_words": 6, "bold": True, "outline": 3, "karaoke": True},
     "Clean": {"font_size": 58, "max_words": 6, "outline": 2, "shadow": 2},
+    # Word-by-word sweep in a strong accent color: big, short, high contrast.
+    "Hormozi": {
+        "font_size": 76,
+        "max_words": 3,
+        "bold": True,
+        "outline": 5,
+        "shadow": 2,
+        "karaoke": True,
+        "pop": True,
+        "highlight_color": "#FFE600",
+    },
+    "Neon": {
+        "font_size": 66,
+        "max_words": 4,
+        "bold": True,
+        "outline": 4,
+        "shadow": 4,
+        "karaoke": True,
+        "pop": True,
+        "highlight_color": "#00E5FF",
+        "outline_color": "#5B2BE0",
+    },
+    # One or two huge words at a time.
+    "Impacto": {
+        "font_size": 88,
+        "max_words": 2,
+        "bold": True,
+        "outline": 7,
+        "pop": True,
+        "outline_color": "#000000",
+    },
+    # Dark text on a solid yellow box.
+    "Caixa": {
+        "font_size": 60,
+        "max_words": 4,
+        "bold": True,
+        "background": True,
+        "outline": 8,
+        "pop": True,
+        "primary_color": "#101010",
+        "background_color": "#FFD43B",
+    },
 }
+_POP = "{\\fscx70\\fscy70\\t(0,140,\\fscx100\\fscy100)}"  # Scale-in; only this module emits it.
 _SMART_FLAGS = ("punctuation_breaks", "keyword_emphasis", "emoji", "speaker_aware", "dynamic_position")
 _DEFAULT = {
     "preset": "Minimal",
@@ -40,6 +83,8 @@ _DEFAULT = {
     "background_color": "#101010",
     "background": False,
     "bold": False,
+    "karaoke": False,  # Word-by-word color sweep; needs word-aligned timestamps.
+    "pop": False,  # Short scale-in at the start of each caption.
     "outline": 2,
     "shadow": 0,
 }
@@ -82,7 +127,7 @@ def caption_style(value: str | dict = "Minimal") -> dict:
     result["y"] = _number(result["y"], 0.1, 0.9)
     result["outline"] = _number(result["outline"], 0, 8)
     result["shadow"] = _number(result["shadow"], 0, 6)
-    for key in ("background", "bold"):
+    for key in ("background", "bold", "karaoke", "pop"):
         if not isinstance(result[key], bool):
             raise _invalid()
     for key in ("primary_color", "highlight_color", "outline_color", "background_color"):
@@ -307,7 +352,7 @@ class CaptionRenderer:
                 valid_highlights.append(highlight)
             else:
                 warnings.append("EMPHASIS_REQUIRES_MATCHING_ALIGNED_WORD")
-        karaoke = options["preset"] == "Karaoke"
+        karaoke = options["karaoke"]
         actual = (
             bool(word_items)
             and all(w["timestamp_source"] in _ACTUAL_TIMESTAMPS for w in word_items)
@@ -476,6 +521,8 @@ class CaptionRenderer:
             )
             if options["preset"] == "Dynamic":
                 position += "{\\fad(60,60)}"
+            if options["pop"]:
+                position += _POP
             active = [
                 h
                 for h in valid_highlights
@@ -492,7 +539,7 @@ class CaptionRenderer:
                 )
                 # Emit stable text throughout a cue; color only the grounded word
                 # in its measured interval. SRT/VTT remain plain text.
-                stable_position = position.replace("{\\fad(60,60)}", "")
+                stable_position = position.replace("{\\fad(60,60)}", "").replace(_POP, "")
                 for a, b in zip(boundaries, boundaries[1:], strict=False):
                     if _stamp(a, ass=True) == _stamp(b, ass=True):
                         continue

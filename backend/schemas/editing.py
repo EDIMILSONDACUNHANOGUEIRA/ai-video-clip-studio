@@ -27,7 +27,7 @@ Category = Literal[
     "unknown",
 ]
 Intensity = Literal["natural", "professional", "dynamic", "high_energy", "soft", "high"]
-CaptionStyle = Literal["Minimal", "Bold", "Podcast", "Dynamic", "Karaoke", "Clean"]
+CaptionStyle = Literal["Minimal", "Bold", "Podcast", "Dynamic", "Karaoke", "Clean", "Hormozi", "Neon", "Impacto", "Caixa"]
 Time = Annotated[int, Field(ge=0, le=14_400_000_000)]
 PlainText = Annotated[str, Field(min_length=1, max_length=500)]
 EvidenceRef = Annotated[str, Field(pattern=r"^(segment:\d+|scene:\d+|word:\d+:\d+|audio:\d+:\d+)$")]

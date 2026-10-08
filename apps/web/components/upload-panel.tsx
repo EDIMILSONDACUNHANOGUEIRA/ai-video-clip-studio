@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { uploadVideo } from "@/lib/uploads";
 import { categories, defaultAIOptions } from "@/lib/ai-editing";
 import { isAutoEditing, isJobActive, isVideoProcessable, videoProcessingLabel } from "@/lib/jobs";
-import type { AIOptions, CaptionStyle, Job, Project, Video } from "@/lib/types";
+import { captionStyles, type AIOptions, type CaptionStyle, type Job, type Project, type Video } from "@/lib/types";
 import { Icon } from "./icons";
 
 const automaticEditToggles: Array<[keyof Omit<AIOptions, "category" | "intensity">, string]> = [
@@ -84,7 +84,7 @@ export function UploadPanel({ project, videos, jobs = [], onUploaded, onJob, onD
     <label htmlFor="processing-video">Vídeo a processar</label><select id="processing-video" value={selected} onChange={event => { setVideoId(event.target.value); setRequestKey(null); }} disabled={!!busy || !videos.length}><option value="" disabled>Envie um vídeo primeiro</option>{videos.map((video,index) => <option value={video.id} key={video.id} disabled={!isVideoProcessable(video)}>Vídeo {index + 1} · {videoProcessingLabel(video)}</option>)}</select>
     {onDeleteVideo && selected && <button type="button" className="button secondary small" disabled={!!busy} onClick={()=>{const video=videos.find(v=>v.id===selected);if(video) onDeleteVideo(video);}}>Prévia de exclusão do vídeo</button>}
     <div className="field-grid"><div><label htmlFor="max-clips">Quantidade máxima</label><select id="max-clips" value={maxClips} onChange={event => {setMaxClips(Number(event.target.value)); setRequestKey(null);}}>{[1,2,3,4,5,6,7,8,9,10].map(value => <option key={value} value={value}>{value} {value === 1 ? "corte" : "cortes"}</option>)}</select></div><div><label htmlFor="speech-language">Idioma da fala</label><select id="speech-language" value={language} onChange={event => {setLanguage(event.target.value); setRequestKey(null);}}><option value="">Detectar</option><option value="pt">Português</option><option value="en">Inglês</option><option value="es">Espanhol</option></select></div></div>
-    <label htmlFor="caption-style">Estilo das legendas</label><select id="caption-style" value={captionStyle} onChange={event => {setCaptionStyle(event.target.value as CaptionStyle); setRequestKey(null);}}>{["Minimal","Bold","Podcast","Dynamic","Karaoke"].map(value => <option key={value}>{value}</option>)}</select>
+    <label htmlFor="caption-style">Estilo das legendas</label><select id="caption-style" value={captionStyle} onChange={event => {setCaptionStyle(event.target.value as CaptionStyle); setRequestKey(null);}}>{captionStyles.map(value => <option key={value}>{value}</option>)}</select>
     <label className="checkbox-row"><input type="checkbox" checked={autoEdit} disabled={!!busy || generationPending} onChange={event => {setAutoEdit(event.target.checked); setRequestKey(null);}}/>Editar os cortes automaticamente após a geração.</label>
     {autoEdit && <>
       <div className="field-grid">

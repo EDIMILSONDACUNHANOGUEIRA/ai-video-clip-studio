@@ -47,7 +47,7 @@ class ProcessingCreate(BaseModel):
     )
     max_clips: int = Field(default=3, ge=1, le=10)
     language: str | None = Field(default=None, pattern="^[a-z]{2,3}$")
-    caption_style: str = Field(default="Bold", pattern="^(Minimal|Bold|Podcast|Dynamic|Karaoke|Clean)$")
+    caption_style: str = Field(default="Bold", pattern="^(Minimal|Bold|Podcast|Dynamic|Karaoke|Clean|Hormozi|Neon|Impacto|Caixa)$")
     auto_edit_options: EditingOptions | None = None
 
     @model_validator(mode="after")
@@ -62,7 +62,7 @@ class RevisionDocument(BaseModel):
     expected_revision: int = Field(ge=1)
     start_us: int = Field(ge=0)
     end_us: int = Field(gt=0)
-    caption_style: str = Field(default="Bold", pattern="^(Minimal|Bold|Podcast|Dynamic|Karaoke|Clean)$")
+    caption_style: str = Field(default="Bold", pattern="^(Minimal|Bold|Podcast|Dynamic|Karaoke|Clean|Hormozi|Neon|Impacto|Caixa)$")
     font_size: int = Field(default=64, ge=28, le=100)
     caption_x: float = Field(default=0.5, ge=0.1, le=0.9)
     caption_y: float = Field(default=0.82, ge=0.1, le=0.9)

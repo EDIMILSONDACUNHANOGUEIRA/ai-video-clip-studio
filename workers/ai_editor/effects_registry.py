@@ -115,7 +115,7 @@ class MotionAgent:
     def assess(self, plan, creative_effects=()):
         return {
             "zooms": sum(d.action.type == "zoom" for d in plan.timeline),
-            "animated_captions": plan.profile.caption_style in {"Dynamic", "Karaoke"},
+            "animated_captions": plan.profile.caption_style in {"Dynamic", "Karaoke", "Hormozi", "Neon", "Impacto", "Caixa"},
             "generated_motion_graphics": False,
             "manual_callouts": sum(e["name"] == "callout" for e in creative_effects),
             "semantic_tracking": False,

@@ -43,7 +43,7 @@ class BrandKit(StrictModel):
     highlight_color: HexColor = "#FFD43B"
     outline_color: HexColor = "#101010"
     accent_color: HexColor = "#7C5CFF"
-    caption_preset: Literal["Minimal", "Bold", "Podcast", "Dynamic", "Karaoke", "Clean"] | None = None
+    caption_preset: Literal["Minimal", "Bold", "Podcast", "Dynamic", "Karaoke", "Clean", "Hormozi", "Neon", "Impacto", "Caixa"] | None = None
     # Only the bundled, license-verified font family can be rendered.
     font: Literal["DejaVu Sans", "DejaVu Sans Bold"] = "DejaVu Sans"
     logo_asset_id: AssetId | None = None
