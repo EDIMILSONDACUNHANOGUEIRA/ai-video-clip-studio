@@ -10,13 +10,13 @@ type Mode = "login" | "register" | "forgot";
 
 /** Local installations open with the operator token; cloud mode (docs/CLOUD_MODE.md, docs/ACCOUNTS.md)
  * with an account, including registration and "forgot my password" when the site offers them. */
-export function Login({ onEntered, initialError }: { onEntered: () => Promise<void>; initialError?: string }) {
+export function Login({ onEntered, initialError, initialNotice }: { onEntered: () => Promise<void>; initialError?: string; initialNotice?: string }) {
   const [token, setToken] = useState("");
   const [email, setEmail] = useState(""), [password, setPassword] = useState(""), [mode, setMode] = useState<Mode>("login");
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState(initialError || ""), [notice, setNotice] = useState("");
-  const [captcha, setCaptcha] = useState(""), [captchaRound, setCaptchaRound] = useState(0);
+  const [error, setError] = useState(initialError || ""), [notice, setNotice] = useState(initialNotice || "");
+  const [captcha, setCaptcha] = useState(""), [captchaRound, setCaptchaRound] = useState(0), [accepted, setAccepted] = useState(false);
   useEffect(() => {if (initialError) setError(initialError);}, [initialError]);
   useEffect(() => {
     const controller = new AbortController();
@@ -36,7 +36,7 @@ export function Login({ onEntered, initialError }: { onEntered: () => Promise<vo
         setNotice(answer.message); return;
       }
       if (accounts) {
-        await api(registering ? "/v1/auth/register" : "/v1/auth/login", { method: "POST", body: JSON.stringify({ email, password, ...(registering && siteKey ? {captcha} : {}) }) });
+        await api(registering ? "/v1/auth/register" : "/v1/auth/login", { method: "POST", body: JSON.stringify({ email, password, ...(registering ? {accept_terms: accepted} : {}), ...(registering && siteKey ? {captcha} : {}) }) });
       } else {
         await api("/v1/auth/session", { method: "POST", body: JSON.stringify({ token }) }); setToken("");
       }
@@ -67,6 +67,7 @@ export function Login({ onEntered, initialError }: { onEntered: () => Promise<vo
         <h2>{heading}</h2><p>{help}</p>
         <label htmlFor="account-email">E-mail</label><input id="account-email" type="email" autoComplete="email" spellCheck={false} value={email} maxLength={320} required onChange={event => setEmail(event.target.value)}/>
         {!forgot && <><label htmlFor="account-password">Senha</label><input id="account-password" type="password" autoComplete={registering ? "new-password" : "current-password"} value={password} minLength={registering ? 12 : 1} maxLength={256} required onChange={event => setPassword(event.target.value)}/></>}
+        {registering && <label className="checkbox-label terms-consent"><input type="checkbox" checked={accepted} required onChange={event => setAccepted(event.target.checked)}/> <span>Li e aceito os <a href="/termos" target="_blank" rel="noopener noreferrer">Termos de Uso</a> e a <a href="/privacidade" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>.</span></label>}
         {needsCaptcha && siteKey && <Turnstile key={`${mode}-${captchaRound}`} siteKey={siteKey} action={forgot ? "password_reset" : "register"} onToken={setCaptcha}/>}
       </> : <>
         <h2>Entre no seu Studio</h2><p>Use o token gerado na configuração local para abrir uma sessão segura.</p>
@@ -75,7 +76,7 @@ export function Login({ onEntered, initialError }: { onEntered: () => Promise<vo
       {error && <div role="alert" className="notice error">{error}</div>}
       {notice && <div role="status" className="notice success">{notice}</div>}
       {initialError && <button type="button" className="button secondary wide" disabled={pending} onClick={()=>void retrySession()}>Tentar novamente</button>}
-      <button type="submit" className="button primary wide" disabled={pending || (needsCaptcha && !captcha)}>{pending ? (forgot ? "Enviando…" : "Abrindo sessão…") : accounts ? action : "Entrar no Studio"}<Icon name="arrow"/></button>
+      <button type="submit" className="button primary wide" disabled={pending || (needsCaptcha && !captcha) || (registering && !accepted)}>{pending ? (forgot ? "Enviando…" : "Abrindo sessão…") : accounts ? action : "Entrar no Studio"}<Icon name="arrow"/></button>
       {accounts && mode === "login" && config?.password_reset && <button type="button" className="button subtle wide" disabled={pending} onClick={() => switchTo("forgot")}>Esqueci minha senha</button>}
       {accounts && forgot && <button type="button" className="button subtle wide" disabled={pending} onClick={() => switchTo("login")}>Voltar para a entrada</button>}
       {accounts && !forgot && config?.registration && <button type="button" className="button subtle wide" disabled={pending} onClick={() => switchTo(registering ? "login" : "register")}>{registering ? "Já tenho conta" : "Criar uma conta"}</button>}

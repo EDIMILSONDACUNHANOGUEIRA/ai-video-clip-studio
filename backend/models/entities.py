@@ -79,6 +79,11 @@ class User(Base):
     # confirmed. Raising session_epoch (new password, new email) ends every session issued before.
     email_verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     session_epoch: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Which version of the Terms and Privacy Policy the person accepted at registration, and when the
+    # person asked for the account to be deleted (the account is disabled at once, then purged).
+    terms_version: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    deletion_requested_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
 class Project(Base):

@@ -87,11 +87,15 @@ it("waits for the Turnstile answer before registering and sends it once", async 
   const submit = screen.getByRole("button", {name: "Criar conta"});
   expect(submit).toBeDisabled();
   act(() => solve("turnstile-answer"));
+  expect(submit).toBeDisabled();  // the Terms and the Privacy Policy must be accepted too
+  for (const link of screen.getAllByRole("link", {name: "Termos de Uso"})) expect(link).toHaveAttribute("href", "/termos");
+  fireEvent.click(screen.getByRole("checkbox"));
   expect(submit).toBeEnabled();
   fireEvent.click(submit);
   await waitFor(() => expect(entered).toHaveBeenCalled());
   const [, init] = fetcher.mock.calls.find(([url]) => String(url).endsWith("/v1/auth/register"))!;
-  expect(JSON.parse(init!.body as string)).toEqual({email: "novo@exemplo.com", password: "uma senha longa e única", captcha: "turnstile-answer"});
+  expect(JSON.parse(init!.body as string)).toEqual({email: "novo@exemplo.com", password: "uma senha longa e única",
+    accept_terms: true, captcha: "turnstile-answer"});
 });
 
 it("confirms the email from the link and removes the token from the address bar", async () => {
@@ -188,4 +192,33 @@ it("shows hostile titles as text and never follows script links", () => {
     expect(externalUrl(value)).toBeUndefined();
   }
   expect(externalUrl("https://creativecommons.org/licenses/by/4.0/")).toBe("https://creativecommons.org/licenses/by/4.0/");
+});
+
+it("downloads the account data and deletes the account only after the password and the word", async () => {
+  const usage = {plan: {id: "free", title: "Gratuito"}, period: {start: null, end: null},
+    limits: {storage_bytes: null, cpu_render_seconds: null, gpu_seconds: null, generative_jobs: null},
+    used: {storage_bytes: 0, cpu_render_seconds: 0, gpu_seconds: 0, generative_jobs: 0}, enforced: true};
+  const fetcher = routes({
+    "GET /v1/account/usage": () => usage,
+    "GET /v1/account/export": () => ({format: "clipstudio-account-export-v1", projects: []}),
+    "POST /v1/account/deletion": () => Response.json({scheduled: true, message: "Sua conta foi desativada."}, {status: 202}),
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const created = vi.fn(() => "blob:fixture"), revoked = vi.fn();
+  vi.stubGlobal("URL", Object.assign(URL, {createObjectURL: created, revokeObjectURL: revoked}));
+  const deleted = vi.fn();
+  render(<AccountDialog account={{id: "u", email: "ana@exemplo.com", role: "user", deployment_mode: "cloud", email_verified: true}}
+    onClose={vi.fn()} onDeleted={deleted}/>);
+  fireEvent.click(screen.getByRole("button", {name: "Baixar meus dados"}));
+  expect(await screen.findByText("Arquivo com os seus dados baixado.")).toBeInTheDocument();
+  expect(created).toHaveBeenCalledTimes(1);
+  const remove = screen.getByRole("button", {name: "Excluir minha conta"});
+  fireEvent.change(screen.getByLabelText("Senha atual", {selector: "#account-delete-password"}), {target: {value: "uma senha longa e única"}});
+  fireEvent.change(screen.getByLabelText("Digite EXCLUIR para confirmar"), {target: {value: "excluir"}});
+  expect(remove).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Digite EXCLUIR para confirmar"), {target: {value: "EXCLUIR"}});
+  fireEvent.click(remove);
+  await waitFor(() => expect(deleted).toHaveBeenCalledWith("Sua conta foi desativada."));
+  const [, init] = fetcher.mock.calls.find(([url]) => String(url).endsWith("/v1/account/deletion"))!;
+  expect(JSON.parse(init!.body as string)).toEqual({current_password: "uma senha longa e única", confirmation: "EXCLUIR"});
 });

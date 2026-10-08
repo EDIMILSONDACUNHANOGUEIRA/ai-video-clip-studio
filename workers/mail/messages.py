@@ -107,7 +107,8 @@ def _content(request: MailRequest, brand: str, base_url: str) -> tuple[str, list
             "Se não foi você, fale com o suporte imediatamente respondendo a esta mensagem.",
         ], None)
     return (f"Sua conta do {brand} foi excluída", [
-        f"Sua conta do {brand} e os seus projetos foram excluídos, como você pediu.",
+        f"Recebemos o seu pedido: a sua conta do {brand} foi desativada e os seus projetos, vídeos e cortes "
+        "estão sendo apagados. Em seguida o e-mail e a senha são removidos dos nossos registros.",
         "Se não foi você, fale com o suporte imediatamente respondendo a esta mensagem.",
     ], None)
 

@@ -36,6 +36,7 @@ from backend.core.settings import Settings
 from backend.models import JobEvent, JobStep, MediaArtifact, ProcessingJob, Project, User, Video
 from backend.schemas.api import ProcessingCreate, ProjectCreate, SessionCreate
 from backend.services import quotas
+from backend.services.account_lifecycle import AccountPurger
 from backend.services.auto_edit import AutoEditCoordinator, auto_edit_view
 from backend.services.dispatcher import OutboxDispatcher
 from backend.services.imports import canonical_video_url
@@ -110,6 +111,8 @@ def create_app(
     dispatcher = OutboxDispatcher(
         sessions, settings, publisher or make_publisher(settings, sessions)
     )
+    # Accounts whose deletion was requested are purged in the background (cloud mode only).
+    purger = AccountPurger(sessions, storage, jobs, settings) if settings.is_cloud else None
 
     async def dispatch_loop():
         while True:
@@ -117,6 +120,8 @@ def create_app(
                 await asyncio.to_thread(jobs.reconcile_expired)
                 await asyncio.to_thread(auto_edits.tick)
                 await asyncio.to_thread(dispatcher.tick)
+                if purger is not None:
+                    await asyncio.to_thread(purger.tick)
             except Exception:
                 # The durable outbox remains pending. No exception text may expose a DSN.
                 pass
@@ -159,6 +164,7 @@ def create_app(
     app.state.storage = storage
     app.state.jobs = jobs
     app.state.dispatcher = dispatcher
+    app.state.account_purger = purger
     app.state.music_validation = music_validation or QueuedMusicValidation(settings)
     app.state.auto_edits = auto_edits
     register_auto_edit_routes(app, auto_edits)

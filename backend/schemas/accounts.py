@@ -14,6 +14,7 @@ class PasswordLogin(BaseModel):
 
 class Registration(PasswordLogin):
     captcha: str | None = Field(default=None, max_length=2048)
+    accept_terms: bool = False  # the Terms of Use and the Privacy Policy (LGPD consent record)
 
 
 class ForgotPassword(BaseModel):

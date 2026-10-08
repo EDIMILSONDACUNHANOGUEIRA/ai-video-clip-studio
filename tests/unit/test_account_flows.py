@@ -77,7 +77,7 @@ def browser(app):
 def register(app, email="nina@exemplo.com", password=PASSWORD, answer="captcha-ok"):
     client = browser(app)
     response = client.post("/v1/auth/register", headers=ORIGIN,
-                           json={"email": email, "password": password, "captcha": answer})
+                           json={"email": email, "password": password, "captcha": answer, "accept_terms": True})
     if response.status_code == 201:
         client.headers["X-CSRF-Token"] = response.json()["csrf_token"]
     return client, response

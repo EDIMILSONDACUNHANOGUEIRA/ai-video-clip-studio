@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from uuid import UUID
 
 from fastapi import BackgroundTasks, Depends, Request, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -22,6 +23,7 @@ from backend.api.security import csrf_token, current_user
 from backend.core.errors import DomainError
 from backend.models import User, utcnow
 from backend.schemas.accounts import (
+    AccountDeletion,
     EmailChange,
     ForgotPassword,
     LinkToken,
@@ -30,7 +32,7 @@ from backend.schemas.accounts import (
     PasswordReset,
     Registration,
 )
-from backend.services import account_tokens, accounts, quotas, rate_limit
+from backend.services import account_lifecycle, account_tokens, accounts, quotas, rate_limit
 from backend.services.captcha import TurnstileVerifier
 from backend.services.mail import MailQueue
 
@@ -107,7 +109,7 @@ def register_account_routes(app, settings, sessions, *, redis_factory=None):
                 "login": "password" if settings.is_cloud else "token",
                 "registration": settings.is_cloud and settings.registration_mode == "open",
                 "password_reset": settings.email_flows, "email_verification": settings.email_flows,
-                "captcha": captcha_config}
+                "captcha": captcha_config, "terms_version": account_lifecycle.TERMS_VERSION}
 
     @app.post("/v1/auth/login")
     def password_login(body: PasswordLogin, request: Request):
@@ -121,11 +123,14 @@ def register_account_routes(app, settings, sessions, *, redis_factory=None):
     def register(body: Registration, request: Request):
         if not (settings.is_cloud and settings.registration_mode == "open"):
             raise DomainError("REGISTRATION_CLOSED", "O cadastro está fechado. Peça um convite ao administrador.", 403)
+        if not body.accept_terms:
+            raise DomainError("TERMS_REQUIRED", "Para criar a conta, aceite os Termos de Uso e a Política de Privacidade.", 422)
         limit(("register_ip", ip(request)))
         captcha().require(body.captcha, ip(request), "register")
         with sessions.begin() as session:
             user = accounts.create_account(session, body.email, body.password.get_secret_value(),
                                            plan=settings.default_plan)
+            user.terms_version, user.terms_accepted_at = account_lifecycle.TERMS_VERSION, utcnow()
             token = account_tokens.issue(session, settings, user, "verify_email") if settings.email_flows else None
             result = start_session(request, user)
             email = user.email
@@ -264,6 +269,37 @@ def register_account_routes(app, settings, sessions, *, redis_factory=None):
             mail()("change_email", new_email, token=token, expires_minutes=_minutes(settings, "change_email"))
         return {"queued": True,
                 "message": "Se o endereço puder ser usado, enviamos um link de confirmação para ele. O e-mail da conta só muda depois da confirmação."}
+
+    @app.get("/v1/account/export")
+    def export_data(request: Request, owner: UUID = Depends(current_user)):
+        """Everything kept about the account, as one JSON file (LGPD portability)."""
+        accounts_only()
+        limit(("export_account", str(owner)))
+        with sessions() as session:
+            document = account_lifecycle.export_account(session, settings, owner)
+        filename = f"clipstudio-dados-{utcnow().date().isoformat()}.json"
+        return JSONResponse(document, headers={"Content-Disposition": f'attachment; filename="{filename}"',
+                                               "Cache-Control": "no-store"})
+
+    @app.post("/v1/account/deletion", status_code=202)
+    def delete_account(body: AccountDeletion, request: Request, owner: UUID = Depends(current_user)):
+        """Disables the account at once; the background purge deletes the projects and the data."""
+        accounts_only()
+        limit(("account_delete_account", str(owner)))
+        with sessions.begin() as session:
+            user = session.get(User, owner, with_for_update=True)
+            account_lifecycle.require_deletion_confirmation(user, body.current_password.get_secret_value(),
+                                                            body.confirmation)
+            email = user.email
+            active = account_lifecycle.request_deletion(session, user, app.state.jobs)
+        for job_id in active:
+            try:
+                app.state.jobs.request_cancel(job_id, owner, reason="deletion")
+            except DomainError:
+                pass  # finished meanwhile
+        request.session.clear()
+        mail()("account_deleted", email)
+        return {"scheduled": True, "message": "Sua conta foi desativada e os seus projetos estão sendo apagados. Enviamos uma confirmação por e-mail."}
 
     @app.get("/v1/account/usage")
     def account_usage(response: Response, owner: UUID = Depends(current_user)):

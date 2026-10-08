@@ -190,7 +190,7 @@ def test_cloud_login_replaces_the_operator_token(cloud):
     anonymous = TestClient(app, base_url="https://testserver")
     assert anonymous.get("/v1/auth/config").json() == {
         "deployment_mode": "cloud", "login": "password", "registration": False, "password_reset": False,
-        "email_verification": False, "captcha": None}
+        "email_verification": False, "captcha": None, "terms_version": "2026-10-08"}
     token = settings.local_api_token.get_secret_value()
     assert anonymous.post("/v1/auth/session", json={"token": token}, headers=ORIGIN).json()["error"]["code"] == "TOKEN_LOGIN_DISABLED"
     assert anonymous.get("/v1/projects", headers={"Authorization": f"Bearer {token}"}).status_code == 401
@@ -225,9 +225,11 @@ def test_registration_is_closed_unless_configured(cloud, tmp_path):
     open_app.state.captcha = SimpleNamespace(require=lambda *_args: None)
     client = TestClient(open_app, base_url="https://testserver")
     assert client.get("/v1/auth/config").json()["registration"] is True
-    created = client.post("/v1/auth/register", json={"email": "novo@exemplo.com", "password": "uma senha longa e única"}, headers=ORIGIN)
+    created = client.post("/v1/auth/register", json={"email": "novo@exemplo.com", "password": "uma senha longa e única",
+                                                     "accept_terms": True}, headers=ORIGIN)
     assert created.status_code == 201 and client.get("/v1/auth/me").json()["email"] == "novo@exemplo.com"
-    weak = client.post("/v1/auth/register", json={"email": "outro@exemplo.com", "password": "curta"}, headers=ORIGIN)
+    weak = client.post("/v1/auth/register", json={"email": "outro@exemplo.com", "password": "curta", "accept_terms": True},
+                       headers=ORIGIN)
     assert weak.json()["error"]["code"] == "PASSWORD_WEAK"
 
 
@@ -540,6 +542,6 @@ def test_local_mode_is_never_limited(settings, application, client, auth):
             quotas.require(session, settings, settings.local_user_id, field, 10**12)
     assert client.get("/v1/auth/config").json() == {
         "deployment_mode": "local", "login": "token", "registration": False, "password_reset": False,
-        "email_verification": False, "captcha": None}
+        "email_verification": False, "captcha": None, "terms_version": "2026-10-08"}
     assert client.get("/v1/auth/me", headers=auth).json()["role"] == "admin"
     assert not hasattr(settings, "password") and SecretStr  # keeps the import meaningful

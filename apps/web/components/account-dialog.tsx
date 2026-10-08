@@ -8,12 +8,13 @@ import { useDialog } from "./use-dialog";
 
 /** "Minha conta" in cloud mode (docs/ACCOUNTS.md): change the password or the email. Both ask for the
  * current password; a new email only replaces the old one after the link sent to it is opened. */
-export function AccountDialog({account, onClose}: {account: AccountInfo; onClose: () => void}) {
+export function AccountDialog({account, onClose, onDeleted}: {account: AccountInfo; onClose: () => void; onDeleted?: (message: string) => void}) {
   const dialog = useDialog(onClose);
   const [current, setCurrent] = useState(""), [next, setNext] = useState(""), [repeat, setRepeat] = useState("");
   const [emailPassword, setEmailPassword] = useState(""), [newEmail, setNewEmail] = useState("");
-  const [busy, setBusy] = useState<"" | "password" | "email">("");
-  const [message, setMessage] = useState<{kind: "error" | "success"; text: string; area: "password" | "email"} | null>(null);
+  const [deletePassword, setDeletePassword] = useState(""), [word, setWord] = useState("");
+  const [busy, setBusy] = useState<"" | "password" | "email" | "data">("");
+  const [message, setMessage] = useState<{kind: "error" | "success"; text: string; area: "password" | "email" | "data"} | null>(null);
   async function changePassword(event: FormEvent) {
     event.preventDefault(); setMessage(null);
     if (next !== repeat) {setMessage({kind: "error", text: "As duas senhas novas não são iguais.", area: "password"}); return;}
@@ -32,7 +33,28 @@ export function AccountDialog({account, onClose}: {account: AccountInfo; onClose
     } catch (cause) {setMessage({kind: "error", text: (cause as Error).message, area: "email"});}
     finally {setBusy(""); setEmailPassword("");}
   }
-  const feedback = (area: "password" | "email") => message?.area === area &&
+  async function exportData() {
+    setMessage(null); setBusy("data");
+    try {
+      const data = await api<unknown>("/v1/account/export");
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: "application/json"}));
+      const link = document.createElement("a");
+      link.href = url; link.download = `clipstudio-dados-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setMessage({kind: "success", text: "Arquivo com os seus dados baixado.", area: "data"});
+    } catch (cause) {setMessage({kind: "error", text: (cause as Error).message, area: "data"});}
+    finally {setBusy("");}
+  }
+  async function deleteAccount(event: FormEvent) {
+    event.preventDefault(); setMessage(null); setBusy("data");
+    try {
+      const answer = await api<{message: string}>("/v1/account/deletion", {method: "POST", body: JSON.stringify({current_password: deletePassword, confirmation: word})});
+      onDeleted?.(answer.message);
+    } catch (cause) {setMessage({kind: "error", text: (cause as Error).message, area: "data"});}
+    finally {setBusy(""); setDeletePassword("");}
+  }
+  const feedback = (area: "password" | "email" | "data") => message?.area === area &&
     <p role={message.kind === "error" ? "alert" : "status"} className={`notice ${message.kind}`}>{message.text}</p>;
   return <div className="modal-backdrop"><section {...dialog} role="dialog" aria-modal="true" aria-labelledby="account-title" className="modal storage-modal account-modal">
     <div className="modal-header"><div><span className="eyebrow">SUA CONTA</span><h2 id="account-title">Minha conta</h2><p className="muted micro">{account.email}</p></div>
@@ -54,6 +76,19 @@ export function AccountDialog({account, onClose}: {account: AccountInfo; onClose
       {feedback("email")}
       <button type="submit" className="button secondary" disabled={busy !== ""}>{busy === "email" ? "Enviando…" : "Enviar link de confirmação"}</button>
     </form>
+    <section className="account-section" aria-labelledby="account-data-title">
+      <h3 id="account-data-title">Seus dados</h3>
+      <p className="muted micro">Baixe um arquivo com tudo o que guardamos sobre a sua conta: projetos, transcrições, cortes, edições e uso. Leia a <a href="/privacidade" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>.</p>
+      <button type="button" className="button secondary" disabled={busy !== ""} onClick={() => void exportData()}>{busy === "data" ? "Preparando…" : "Baixar meus dados"}</button>
+      <form onSubmit={deleteAccount} className="danger-zone" aria-labelledby="account-delete-title">
+        <h4 id="account-delete-title">Excluir minha conta</h4>
+        <p className="muted micro">A conta é desativada na hora e os seus projetos, vídeos e cortes são apagados em seguida. Não é possível desfazer.</p>
+        <label htmlFor="account-delete-password">Senha atual</label><input id="account-delete-password" type="password" autoComplete="current-password" required maxLength={256} value={deletePassword} onChange={event => setDeletePassword(event.target.value)}/>
+        <label htmlFor="account-delete-word">Digite EXCLUIR para confirmar</label><input id="account-delete-word" autoComplete="off" required value={word} onChange={event => setWord(event.target.value)}/>
+        <button type="submit" className="button danger" disabled={busy !== "" || word !== "EXCLUIR"}>Excluir minha conta</button>
+      </form>
+      {feedback("data")}
+    </section>
   </section></div>;
 }
 
