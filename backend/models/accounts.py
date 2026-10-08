@@ -1,5 +1,6 @@
-"""Plans, per-account quotas and usage records (docs/CLOUD_MODE.md). There is no billing here: the
-limits are checked before work is queued and the records say what each account used."""
+"""Plans, per-account quotas and usage records (docs/CLOUD_MODE.md), and the single-use links sent by
+email (docs/ACCOUNTS.md). There is no billing here: the limits are checked before work is queued and
+the records say what each account used."""
 
 from __future__ import annotations
 
@@ -7,12 +8,23 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, Integer, String, Uuid, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    Uuid,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.models.entities import JSON_DOCUMENT, Base, UTCDateTime, utcnow
 
 USAGE_KINDS = ("cpu_render", "gpu", "generative")
+TOKEN_PURPOSES = ("verify_email", "reset_password", "change_email")
 
 
 class Plan(Base):
@@ -63,3 +75,29 @@ class UsageRecord(Base):
     unit: Mapped[str] = mapped_column(String(10))
     details: Mapped[dict[str, Any]] = mapped_column(JSON_DOCUMENT, default=dict, server_default="{}")
     recorded_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, server_default=func.now())
+
+
+class AccountToken(Base):
+    """A link sent by email: confirm the address, reset the password or confirm a new address.
+
+    Only a keyed hash of the token is stored. A token works once, until ``expires_at``, and only while
+    the account's ``session_epoch`` still equals the one it was issued under, so changing the
+    password or the email invalidates every link sent before."""
+
+    __tablename__ = "account_tokens"
+    __table_args__ = (
+        CheckConstraint(
+            "purpose IN ('verify_email', 'reset_password', 'change_email')", name="ck_account_tokens_purpose"
+        ),
+        Index("ix_account_tokens_user_purpose", "user_id", "purpose"),
+        UniqueConstraint("token_hash", name="uq_account_tokens_token_hash"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"))
+    purpose: Mapped[str] = mapped_column(String(20))
+    token_hash: Mapped[str] = mapped_column(String(64))
+    new_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    session_epoch: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)

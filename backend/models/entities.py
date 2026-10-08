@@ -75,6 +75,10 @@ class User(Base):
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     role: Mapped[str] = mapped_column(String(16), default="user", server_default="user")
     disabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # docs/ACCOUNTS.md: an account registered on the site processes videos only after the email is
+    # confirmed. Raising session_epoch (new password, new email) ends every session issued before.
+    email_verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    session_epoch: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class Project(Base):

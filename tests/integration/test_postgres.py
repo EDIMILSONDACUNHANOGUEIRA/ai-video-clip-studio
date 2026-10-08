@@ -157,6 +157,51 @@ def test_accounts_migration_is_reversible_and_keeps_existing_rows(postgres_state
         assert tuple(user) == (None, None, "user", False)
 
 
+def test_account_security_migration_keeps_existing_accounts_confirmed_and_is_reversible(postgres_state):
+    """0007 adds email confirmation, session epochs and single-use links; downgrade removes exactly
+    that. Accounts that existed before stay usable: confirmed at their creation time, epoch 0."""
+    from backend.models import AccountToken
+    from backend.services import account_tokens
+
+    engine, sessions, settings, _ = postgres_state
+    operator, _, _ = seed(sessions)
+    with sessions.begin() as session:
+        person = User(local_code=f"account:{uuid4()}", email=f"pg-{uuid4().hex[:10]}@exemplo.com",
+                      password_hash="scrypt$fixture", role="user")
+        session.add(person)
+        session.flush()
+        person_id = person.id
+    config = Config(str(Path(__file__).resolve().parents[2] / "alembic.ini"))
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0006_accounts_quotas")
+    with engine.connect() as connection:
+        assert "account_tokens" not in set(inspect(connection).get_table_names())
+        assert not {"email_verified_at", "session_epoch"} & {c["name"] for c in inspect(connection).get_columns("users")}
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "head")
+    with engine.connect() as connection:
+        rows = {row.id: row for row in connection.execute(
+            text("SELECT id, created_at, email_verified_at, session_epoch FROM users WHERE id IN (:a, :b)"),
+            {"a": operator, "b": person_id})}
+        assert rows[person_id].email_verified_at == rows[person_id].created_at
+        assert rows[operator].email_verified_at is None and rows[operator].session_epoch == 0
+    # Links on real PostgreSQL: row lock on use, single use, cascade with the account.
+    with sessions.begin() as session:
+        token = account_tokens.issue(session, settings, session.get(User, person_id), "reset_password")
+    with sessions.begin() as session:
+        user, _ = account_tokens.consume(session, settings, "reset_password", token)
+        assert user.id == person_id
+    with sessions.begin() as session, pytest.raises(DomainError, match="TOKEN_INVALID"):
+        account_tokens.consume(session, settings, "reset_password", token)
+    with sessions.begin() as session:
+        session.execute(text("DELETE FROM user_quotas WHERE user_id = :id"), {"id": person_id})
+        session.execute(text("DELETE FROM users WHERE id = :id"), {"id": person_id})
+    with sessions() as session:
+        assert session.scalar(select(func.count()).select_from(AccountToken).where(AccountToken.user_id == person_id)) == 0
+
+
 def test_two_workers_cannot_claim_the_same_job(postgres_state):
     _, sessions, settings, _ = postgres_state
     owner, project, video = seed(sessions)

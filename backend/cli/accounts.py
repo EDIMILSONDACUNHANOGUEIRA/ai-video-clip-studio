@@ -32,8 +32,10 @@ def main(argv=None, *, sessions=None, settings=None, read_password=getpass.getpa
         return 2
     try:
         with sessions.begin() as session:
+            # The operator vouches for the address: accounts created here need no confirmation link.
             user = create_account(session, arguments.email, password, role=arguments.role,
-                                  plan=arguments.plan or (settings.default_plan if settings else "free"))
+                                  plan=arguments.plan or (settings.default_plan if settings else "free"),
+                                  verified=True)
             result = {"created": True, "id": str(user.id), "email": user.email, "role": user.role}
     except DomainError as error:
         print(json.dumps({"created": False, "error": error.code}))

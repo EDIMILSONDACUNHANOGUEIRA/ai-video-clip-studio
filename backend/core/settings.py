@@ -24,6 +24,22 @@ class Settings(BaseSettings):
     default_plan: str = Field(default="free", pattern=r"^[a-z][a-z0-9_-]{1,39}$")
     login_max_attempts: int = Field(default=5, ge=1, le=50)
     login_window_seconds: int = Field(default=900, ge=60, le=86400)
+    # Emails of the account flows (docs/ACCOUNTS.md). The API only queues them: the "mail" worker
+    # holds the SMTP credentials and builds the links from STUDIO_PUBLIC_BASE_URL.
+    email_enabled: bool = False
+    email_verification_hours: int = Field(default=24, ge=1, le=168)
+    password_reset_minutes: int = Field(default=30, ge=5, le=240)
+    email_change_hours: int = Field(default=24, ge=1, le=168)
+    public_base_url: str | None = Field(default=None, max_length=200)
+    # Cloudflare Turnstile on registration and password reset; required in cloud when people can
+    # register or reset by email. Without a secret the check is off (local installations).
+    turnstile_site_key: str | None = Field(default=None, max_length=100)
+    turnstile_secret_key: SecretStr | None = None
+    captcha_timeout_seconds: int = Field(default=5, ge=1, le=20)
+    # The web server and the gateway put the browser's address in X-Studio-Client-Ip; trust it only
+    # where the API is not reachable directly (rate limits per address, docs/SECURITY.md).
+    trust_proxy_client_ip: bool = False
+    hsts_max_age: int = Field(default=31536000, ge=0, le=63072000)
     # Defaults follow the mode: JSON logs and per-user storage keys in cloud, today's otherwise.
     log_format: Literal["text", "json"] | None = None
     storage_key_layout: Literal["flat", "user"] | None = None
@@ -176,6 +192,15 @@ class Settings(BaseSettings):
         return self.deployment_mode == "cloud"
 
     @property
+    def captcha_enabled(self) -> bool:
+        return bool(self.turnstile_secret_key and self.turnstile_secret_key.get_secret_value())
+
+    @property
+    def email_flows(self) -> bool:
+        """Confirmation and reset links exist only for accounts and only with a mail worker."""
+        return self.is_cloud and self.email_enabled
+
+    @property
     def effective_log_format(self) -> str:
         return self.log_format or ("json" if self.is_cloud else "text")
 
@@ -212,6 +237,10 @@ class Settings(BaseSettings):
             raise ValueError("Explicit allowed hosts are required")
         if not self.allowed_origins or "*" in self.allowed_origins:
             raise ValueError("Explicit allowed origins are required")
+        if self.public_base_url is not None and (
+            not self.public_base_url.startswith(("https://", "http://")) or self.public_base_url.endswith("/")
+        ):
+            raise ValueError("STUDIO_PUBLIC_BASE_URL must be an http(s) origin without a trailing slash")
         if self.broker_visibility_timeout <= self.media_timeout_seconds + self.job_lease_seconds:
             raise ValueError("Broker timeout must exceed task and lease budgets")
         if self.execution_timeout <= 0:

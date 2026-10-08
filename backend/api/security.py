@@ -1,4 +1,5 @@
 import hmac
+import secrets
 from uuid import UUID
 
 from fastapi import Request
@@ -10,9 +11,22 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from backend.core.errors import DomainError
 from backend.core.settings import Settings
 
-# Reachable without a session: logging in and the login page's own configuration.
-PUBLIC_ROUTES = {("POST", "/v1/auth/session"), ("POST", "/v1/auth/login"), ("POST", "/v1/auth/register"),
-                 ("GET", "/v1/auth/config")}
+# Reachable without a session: logging in, registering, the login page's own configuration and the
+# links sent by email (the single-use token in the body is the credential, docs/ACCOUNTS.md).
+PUBLIC_ROUTES = {
+    ("POST", "/v1/auth/session"), ("POST", "/v1/auth/login"), ("POST", "/v1/auth/register"),
+    ("GET", "/v1/auth/config"), ("POST", "/v1/auth/password/forgot"), ("POST", "/v1/auth/password/reset"),
+    ("POST", "/v1/auth/email/verify"), ("POST", "/v1/auth/email/confirm-change"),
+}
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+# Capability URLs: the signed token in the path is bound to its account, size and expiry.
+CSRF_EXEMPT_PREFIXES = ("/v1/storage/uploads/", "/v1/storage/downloads/")
+# What an account whose email is not confirmed yet may still change (docs/ACCOUNTS.md).
+UNVERIFIED_ALLOWED = {
+    ("DELETE", "/v1/auth/session"), ("POST", "/v1/auth/email/resend"), ("POST", "/v1/account/password"),
+    ("POST", "/v1/account/email"), ("POST", "/v1/account/deletion"),
+}
+CSRF_HEADER = b"x-csrf-token"
 
 
 def _is_uuid(value) -> bool:
@@ -21,6 +35,14 @@ def _is_uuid(value) -> bool:
     except (TypeError, ValueError):
         return False
     return isinstance(value, str)
+
+
+def csrf_token(session: dict) -> str:
+    """The session's CSRF token, created when missing (sessions issued before this existed)."""
+    token = session.get("csrf")
+    if not isinstance(token, str) or len(token) < 32:
+        token = session["csrf"] = secrets.token_urlsafe(32)
+    return token
 
 
 class BodyLimitExceeded(HTTPException):
@@ -45,7 +67,12 @@ class RequestGuard:
             await JSONResponse({"error": {"code": "ORIGIN_DENIED"}}, 403)(scope, receive, send)
             return
         path = scope["path"]
+        unsafe = scope["method"] not in SAFE_METHODS
         is_session_route = (scope["method"], path) in PUBLIC_ROUTES
+        if self.settings.is_cloud and is_session_route and unsafe and not origin:
+            # Login, registration and email links are form posts from the site only.
+            await JSONResponse({"error": {"code": "CSRF_ORIGIN_REQUIRED"}}, 403)(scope, receive, send)
+            return
         if path.startswith("/v1/") and not is_session_route:
             header = headers.get(b"authorization", b"").decode("utf-8", errors="replace")
             prefix, _, supplied = header.partition(" ")
@@ -54,7 +81,8 @@ class RequestGuard:
                 supplied.encode("utf-8"),
                 self.settings.local_api_token.get_secret_value().encode("utf-8"),
             )
-            session_user = scope.get("session", {}).get("user_id")
+            session = scope.get("session", {})
+            session_user = session.get("user_id")
             if self.settings.is_cloud:
                 by_session = _is_uuid(session_user)  # the account itself is checked by current_user
             else:
@@ -62,11 +90,21 @@ class RequestGuard:
             if not by_token and not by_session:
                 await JSONResponse({"error": {"code": "AUTH_REQUIRED"}}, 401)(scope, receive, send)
                 return
-            if not by_token and scope["method"] not in {"GET", "HEAD", "OPTIONS"} and not origin:
+            if not by_token and unsafe and not origin:
                 await JSONResponse({"error": {"code": "CSRF_ORIGIN_REQUIRED"}}, 403)(
                     scope, receive, send
                 )
                 return
+            if (self.settings.is_cloud and unsafe and not path.startswith(CSRF_EXEMPT_PREFIXES)):
+                # Cloud sessions also need the session's own token in a header (docs/SECURITY.md):
+                # another site cannot read it, so it cannot forge a request even if a browser
+                # ignored SameSite or the Origin check.
+                expected = session.get("csrf")
+                supplied_token = headers.get(CSRF_HEADER, b"").decode("ascii", errors="replace")
+                if not (isinstance(expected, str) and expected and hmac.compare_digest(
+                        supplied_token.encode("ascii", errors="replace"), expected.encode("ascii"))):
+                    await JSONResponse({"error": {"code": "CSRF_INVALID"}}, 403)(scope, receive, send)
+                    return
         limit = 65536
         if path.endswith("/videos") or path.startswith("/v1/storage/uploads/"):
             # The signed route also checks the exact size bound into its token.
@@ -120,21 +158,66 @@ class RequestGuard:
                 raise
 
 
+API_CSP = b"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+
+
+class SecurityHeaders:
+    """Headers on every API answer (docs/SECURITY.md). The API never serves pages: JSON answers get a
+    policy that forbids rendering anything, every answer is ``nosniff`` and cannot be framed, and
+    JSON is never cached. HSTS is sent where cookies are HTTPS-only (cloud)."""
+
+    def __init__(self, app: ASGIApp, settings: Settings):
+        self.app, self.settings = app, settings
+        self.hsts = (f"max-age={settings.hsts_max_age}; includeSubDomains".encode()
+                     if settings.cookie_secure and settings.hsts_max_age else None)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def with_headers(message: Message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                present = {name.lower() for name, _ in headers}
+                content_type = next((value for name, value in headers if name.lower() == b"content-type"), b"")
+                additions = [(b"x-content-type-options", b"nosniff"), (b"x-frame-options", b"DENY"),
+                             (b"referrer-policy", b"no-referrer"),
+                             (b"cross-origin-resource-policy", b"same-site")]
+                if content_type.startswith(b"application/json"):
+                    additions.append((b"content-security-policy", API_CSP))
+                    additions.append((b"cache-control", b"no-store"))
+                if self.hsts:
+                    additions.append((b"strict-transport-security", self.hsts))
+                headers += [(name, value) for name, value in additions if name not in present]
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, with_headers)
+
+
 def current_user(request: Request) -> UUID:
     """The local operator, or in cloud mode the enabled account behind the session cookie.
 
-    Every route still filters by this owner in the database."""
+    In cloud mode the session must carry the account's current epoch (a new password or email ends
+    older sessions), and an account whose email is not confirmed may read but not change anything
+    except its own account (docs/ACCOUNTS.md). Every route still filters by this owner in the
+    database."""
     settings = request.app.state.settings
     if not settings.is_cloud:
         return settings.local_user_id
     from backend.services.accounts import session_user
 
     with request.app.state.session_factory() as session:
-        user = session_user(session, request.session.get("user_id"))
+        user = session_user(session, request.session.get("user_id"), request.session.get("epoch", 0))
         identifier = user.id if user is not None else None
+        verified = user is not None and user.email_verified_at is not None
     if identifier is None:
         request.session.clear()
         raise DomainError("AUTH_REQUIRED", "Entre novamente.", 401)
+    if (not verified and request.method not in SAFE_METHODS
+            and (request.method, request.url.path) not in UNVERIFIED_ALLOWED):
+        raise DomainError("EMAIL_NOT_VERIFIED", "Confirme seu e-mail para começar. Enviamos um link para a sua caixa de entrada.", 403)
     return identifier
 
 

@@ -23,6 +23,17 @@ def deployment_problems(settings) -> list[str]:
         problems.append("CLOUD_REQUIRES_PUBLIC_HOSTS")
     if settings.key_layout != "user":
         problems.append("CLOUD_REQUIRES_USER_STORAGE_KEYS")
+    # Account flows (docs/ACCOUNTS.md): people who register must confirm the address, so open
+    # registration needs the mail worker; links must point to the public HTTPS site; registration
+    # and password reset by email are protected by a CAPTCHA.
+    if settings.registration_mode == "open" and not settings.email_enabled:
+        problems.append("CLOUD_REQUIRES_EMAIL")
+    if settings.email_enabled and not (settings.public_base_url or "").startswith("https://"):
+        problems.append("CLOUD_REQUIRES_PUBLIC_BASE_URL")
+    if (settings.registration_mode == "open" or settings.email_enabled) and not (
+        settings.captcha_enabled and settings.turnstile_site_key
+    ):
+        problems.append("CLOUD_REQUIRES_CAPTCHA")
     return problems
 
 

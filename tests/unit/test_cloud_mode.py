@@ -48,6 +48,14 @@ class FakeRedis:
     def incr(self, key):
         self._check()
         self.values[key] = int(self.values.get(key, 0)) + 1
+        return self.values[key]
+
+    def set(self, key, value, ex=None, nx=False):
+        self._check()
+        if nx and key in self.values:
+            return False
+        self.values[key] = value
+        return True
 
     def expire(self, *_):
         return True
@@ -94,15 +102,17 @@ def cloud(tmp_path, monkeypatch):
     return app, settings, redis
 
 
-def account(app, email, password="uma senha longa e única", role="user"):
+def account(app, email, password="uma senha longa e única", role="user", verified=True):
+    """An existing account; confirmed unless the test is about confirmation (test_account_flows)."""
     with app.state.session_factory.begin() as session:
-        return accounts.create_account(session, email, password, role=role, plan="free").id
+        return accounts.create_account(session, email, password, role=role, plan="free", verified=verified).id
 
 
 def signed_in(app, email, password="uma senha longa e única"):
     client = TestClient(app, base_url="https://testserver")
     response = client.post("/v1/auth/login", json={"email": email, "password": password}, headers=ORIGIN)
     assert response.status_code == 200, response.text
+    client.headers["X-CSRF-Token"] = response.json()["csrf_token"]  # what the web client sends
     return client
 
 
@@ -178,7 +188,9 @@ def test_cloud_login_replaces_the_operator_token(cloud):
     app, settings, _ = cloud
     account(app, "caio@exemplo.com")
     anonymous = TestClient(app, base_url="https://testserver")
-    assert anonymous.get("/v1/auth/config").json() == {"deployment_mode": "cloud", "login": "password", "registration": False}
+    assert anonymous.get("/v1/auth/config").json() == {
+        "deployment_mode": "cloud", "login": "password", "registration": False, "password_reset": False,
+        "email_verification": False, "captcha": None}
     token = settings.local_api_token.get_secret_value()
     assert anonymous.post("/v1/auth/session", json={"token": token}, headers=ORIGIN).json()["error"]["code"] == "TOKEN_LOGIN_DISABLED"
     assert anonymous.get("/v1/projects", headers={"Authorization": f"Bearer {token}"}).status_code == 401
@@ -201,9 +213,16 @@ def test_registration_is_closed_unless_configured(cloud, tmp_path):
     assert (closed.status_code, closed.json()["error"]["code"]) == (403, "REGISTRATION_CLOSED")
     from backend.api.main import create_app
 
-    open_app = create_app(cloud_settings(tmp_path / "open", registration_mode="open"), publisher=lambda job_id: None)
+    # Open registration needs the mail worker and the CAPTCHA (docs/ACCOUNTS.md, test_account_flows).
+    open_app = create_app(cloud_settings(tmp_path / "open", registration_mode="open", email_enabled=True,
+                                         public_base_url="https://testserver", turnstile_site_key="site-key",
+                                         turnstile_secret_key="fixture-captcha-secret"),
+                          publisher=lambda job_id: None)
     Base.metadata.create_all(open_app.state.engine)
     seed_plans(open_app.state.session_factory)
+    open_app.state.redis_factory = FakeRedis
+    open_app.state.mail = lambda *_args, **_kwargs: True
+    open_app.state.captcha = SimpleNamespace(require=lambda *_args: None)
     client = TestClient(open_app, base_url="https://testserver")
     assert client.get("/v1/auth/config").json()["registration"] is True
     created = client.post("/v1/auth/register", json={"email": "novo@exemplo.com", "password": "uma senha longa e única"}, headers=ORIGIN)
@@ -519,6 +538,8 @@ def test_local_mode_is_never_limited(settings, application, client, auth):
     with application.state.session_factory() as session:
         for field in quotas.LIMITS:
             quotas.require(session, settings, settings.local_user_id, field, 10**12)
-    assert client.get("/v1/auth/config").json() == {"deployment_mode": "local", "login": "token", "registration": False}
+    assert client.get("/v1/auth/config").json() == {
+        "deployment_mode": "local", "login": "token", "registration": False, "password_reset": False,
+        "email_verification": False, "captcha": None}
     assert client.get("/v1/auth/me", headers=auth).json()["role"] == "admin"
     assert not hasattr(settings, "password") and SecretStr  # keeps the import meaningful

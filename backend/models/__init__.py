@@ -1,4 +1,4 @@
-from backend.models.accounts import Plan, UsageRecord, UserQuota
+from backend.models.accounts import AccountToken, Plan, UsageRecord, UserQuota
 from backend.models.deletion import DeletionOperation
 from backend.models.editorial import (
     Clip,
@@ -26,6 +26,7 @@ from backend.models.entities import (
 from backend.models.music import MusicAsset
 
 __all__ = [
+    "AccountToken",
     "Plan",
     "UsageRecord",
     "UserQuota",

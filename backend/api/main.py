@@ -19,7 +19,14 @@ from backend.api.auto_edit import register_auto_edit_routes
 from backend.api.deletion import register_deletion_routes
 from backend.api.editorial import register_editorial_routes
 from backend.api.runtime import register_runtime_routes
-from backend.api.security import BodyLimitExceeded, RequestGuard, authenticate_session, current_user
+from backend.api.security import (
+    BodyLimitExceeded,
+    RequestGuard,
+    SecurityHeaders,
+    authenticate_session,
+    csrf_token,
+    current_user,
+)
 from backend.api.storage import register_storage_routes
 from backend.core.database import make_engine, make_session_factory
 from backend.core.deployment import require_valid_deployment
@@ -156,7 +163,7 @@ def create_app(
     app.state.auto_edits = auto_edits
     register_auto_edit_routes(app, auto_edits)
     register_realtime_routes(app, sessions)
-    # Order matters: trusted host -> signed session -> auth/body guard -> routing.
+    # Order matters: security headers -> trusted host -> signed session -> auth/body guard -> routing.
     app.add_middleware(RequestGuard, settings=settings)
     app.add_middleware(
         SessionMiddleware,
@@ -167,6 +174,7 @@ def create_app(
         https_only=settings.cookie_secure,
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+    app.add_middleware(SecurityHeaders, settings=settings)
 
     @app.exception_handler(DomainError)
     async def domain_error(request: Request, exc: DomainError):
@@ -228,7 +236,8 @@ def create_app(
         authenticate_session(body.token.get_secret_value(), settings)
         request.session.clear()
         request.session["user_id"] = str(settings.local_user_id)
-        return {"authenticated": True, "expires_in": settings.session_max_age}
+        return {"authenticated": True, "expires_in": settings.session_max_age,
+                "csrf_token": csrf_token(request.session)}
 
     @app.delete("/v1/auth/session", status_code=204)
     def logout(request: Request):
