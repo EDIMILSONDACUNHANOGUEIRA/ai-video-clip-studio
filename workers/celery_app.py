@@ -13,7 +13,8 @@ if ROLE not in ROLE_TASK_MODULES:
 
 
 def _settings():
-    # No database credentials or processing settings in the motion, GPU and model manager containers.
+    # No database credentials or processing settings in the motion, GPU, model manager and mail
+    # containers.
     if ROLE == "motion":
         from workers.motion.settings import MotionSettings
 
@@ -26,6 +27,10 @@ def _settings():
         from workers.model_manager.settings import ModelSettings
 
         return ModelSettings()
+    if ROLE == "mail":
+        from workers.mail.settings import MailSettings
+
+        return MailSettings()
     from backend.core.settings import Settings
 
     return Settings()
@@ -50,7 +55,7 @@ def stop_heartbeat(**_kwargs):
 @worker_ready.connect
 def publish_hardware_report(sender=None, **_kwargs):
     """Only the processing worker reports: its models and budgets are what jobs use."""
-    if ROLE in {"motion", "gpu", "models"}:
+    if ROLE in {"motion", "gpu", "models", "mail"}:
         return
     from backend.core.settings import Settings
     from backend.services.hardware import publish_if_processing

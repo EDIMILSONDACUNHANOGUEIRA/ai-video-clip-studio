@@ -11,6 +11,7 @@ QUEUE_MOTION = "motion"
 QUEUE_GPU = "gpu"
 QUEUE_GENERATIVE = "generative"
 QUEUE_MODELS = "models"
+QUEUE_MAIL = "mail"
 
 # Compatibility map: queue names used before the split. Each role keeps consuming its old
 # names, so messages published by a previous API version are never stranded during a rollout.
@@ -24,6 +25,7 @@ ROLE_QUEUES = {
     "gpu": (QUEUE_GPU,),
     "generative": (QUEUE_GENERATIVE,),
     "models": (QUEUE_MODELS,),
+    "mail": (QUEUE_MAIL,),
 }
 
 # Task modules imported by each worker role. "all" is the historical single-image behavior
@@ -38,6 +40,7 @@ ROLE_TASK_MODULES = {
     "gpu": ("workers.tasks.gpu_entry",),
     "generative": ("workers.tasks.ingest", "workers.tasks.generative_entry"),
     "models": ("workers.tasks.models_entry",),
+    "mail": ("workers.tasks.mail_entry",),
 }
 
 TASK_ROUTES = {
@@ -53,6 +56,7 @@ TASK_ROUTES = {
     "studio.gpu*": QUEUE_GPU,
     "studio.generative": QUEUE_GENERATIVE,
     "studio.models*": QUEUE_MODELS,
+    "studio.mail*": QUEUE_MAIL,
 }
 
 
