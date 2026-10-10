@@ -32,7 +32,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.4,<10", "httpx>=0.28,<1", "ruff>=0.13,<1", "PyYAML>=6,<7", "moto[s3]>=5.1,<6"]
+dev = [
+  "pytest>=8.4,<10", "httpx>=0.28,<1", "ruff>=0.13,<1", "PyYAML>=6,<7", "moto[s3]>=5.1,<6",
+  # GPU offload contract tests exercise the monitored CPU fallback without model weights.
+  "psutil==7.2.2",
+]
 
 [tool.setuptools.packages.find]
 include = ["backend*", "workers*", "storage*"]
