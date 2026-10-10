@@ -1,0 +1,5 @@
+# One historical false positive: an intentionally invalid live-prefix fixture in
+# test_live_key_denied_before_network. It was never a provider credential, and
+# the fixture now uses a shorter fake suffix. Keep all other history scanned.
+# Fingerprint format: https://github.com/gitleaks/gitleaks#-gitleaksignore
+8bc13ebf9991b4dbc60785cf3e85d32a8ae24865:tests/unit/test_commercial_billing.py:stripe-access-token:171

@@ -27,12 +27,13 @@ Os grupos abaixo se sobrepõem; seus totais não devem ser somados.
 | Momentos com FFmpeg real | 25 testes passaram; renderizações de gameplay, podcast e vlog verificadas |
 | Navegador Chrome em HTTPS, contas fictícias | 15 verificações passaram, incluindo administração, consentimentos e descadastro |
 | Ollama Director com `llama3.2:1b` real | Duas decisões válidas aplicadas em 37,35 segundos; MP4 aprovado pela revisão técnica |
+| API HTTPS → outbox → Celery → MP4 | Um job concluído em 81,87 segundos; nova revisão com duas legendas, efeitos de podcast e um SFX confirmado no áudio; download e versão anterior conferidos |
 | RIFE local existente | Dois frames intermediários gerados em uma prévia curta |
 | Avaliação de momentos pelo Ollama | A chamada excedeu o orçamento de 15 segundos; nenhuma avaliação parcial foi aplicada e o fallback funcionou |
 | Preservação da instalação | Colunas e dados históricos e arquivos de mídia existentes conferidos por hashes e preservados após a migração |
 | Aplicativo instalado | Web respondeu HTTP 200, API retornou `ready`, login local e listagem de projetos funcionaram |
 
-As verificações de mídia mediram alterações de pixels, presença de legendas e frequência de efeitos sonoros em fontes fictícias. A revisão é técnica e não certifica qualidade estética ou precisão de todas as decisões semânticas. A transcrição sintética usada em testes de edição não comprova reconhecimento de fala.
+As verificações de mídia mediram alterações de pixels, presença de legendas e frequência de efeitos sonoros em fontes fictícias. No teste pela API, podcast foi escolhido explicitamente e o Director aplicou dois destaques; os demais efeitos vieram do catálogo e das regras dessa categoria. A revisão é técnica e não certifica qualidade estética ou precisão de todas as decisões semânticas. A transcrição sintética usada em testes de edição não comprova reconhecimento de fala nem classificação automática de categoria.
 
 ## Configurações e integrações pendentes
 

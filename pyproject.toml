@@ -23,6 +23,8 @@ dependencies = [
   "huggingface-hub>=0.34,<1",
   "numpy>=2.2,<3",
   "opencv-python-headless>=4.12,<5",
+  # Core renderer: procedural reactions and bounded RIFE frame checks also run without vision extras.
+  "Pillow==12.3.0",
   "httpx>=0.28,<1",
   "yt-dlp[default]==2026.8.19",
   # Imported only when STUDIO_STORAGE_BACKEND=s3 (S3, R2, B2, MinIO).

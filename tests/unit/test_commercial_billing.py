@@ -168,7 +168,7 @@ def test_live_key_denied_before_network(commercial):
     settings, _, _ = commercial
     with pytest.raises(DomainError):
         billing.StripeTestProvider(
-            settings.model_copy(update={"stripe_test_secret_key": SecretStr("sk_live_fictitious")})
+            settings.model_copy(update={"stripe_test_secret_key": SecretStr("sk_live_fake")})
         )
 
 
