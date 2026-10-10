@@ -8,7 +8,7 @@ from backend.api.brand import BUILTIN_FONTS
 from backend.schemas.api import RevisionDocument
 from backend.schemas.brand import BrandKit
 from backend.schemas.fonts import CaptionFont
-from workers.captions.renderer import FONT_HASHES, _FONTS, caption_style
+from workers.captions.renderer import _FONTS, FONT_HASHES, caption_style
 
 
 def test_schema_and_bundled_catalog_cover_the_actual_renderable_families():

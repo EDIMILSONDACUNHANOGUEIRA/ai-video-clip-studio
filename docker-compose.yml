@@ -5,6 +5,13 @@ x-studio-environment: &studio-environment
   STUDIO_DEPLOYMENT_MODE: ${STUDIO_DEPLOYMENT_MODE:-local}
   STUDIO_REGISTRATION_MODE: ${STUDIO_REGISTRATION_MODE:-closed}
   STUDIO_DEFAULT_PLAN: ${STUDIO_DEFAULT_PLAN:-free}
+  # Opt-in commercial rules apply only in cloud mode; legacy local media never expires.
+  STUDIO_COMMERCIAL_ENABLED: ${STUDIO_COMMERCIAL_ENABLED:-false}
+  STUDIO_RETENTION_ENABLED: ${STUDIO_RETENTION_ENABLED:-false}
+  STUDIO_RETENTION_SOURCE_HOURS: ${STUDIO_RETENTION_SOURCE_HOURS:-48}
+  STUDIO_RETENTION_EDIT_DAYS: ${STUDIO_RETENTION_EDIT_DAYS:-7}
+  STUDIO_RETENTION_BUNDLE_MAX_BYTES: ${STUDIO_RETENTION_BUNDLE_MAX_BYTES:-2147483648}
+  STUDIO_RETENTION_BUNDLE_MAX_ITEMS: ${STUDIO_RETENTION_BUNDLE_MAX_ITEMS:-500}
   # Account emails and CAPTCHA (docs/ACCOUNTS.md); the SMTP and Turnstile secrets are passed only to
   # the services that use them (mailer, api).
   STUDIO_EMAIL_ENABLED: ${STUDIO_EMAIL_ENABLED:-false}
@@ -47,6 +54,10 @@ x-studio-environment: &studio-environment
   STUDIO_DIRECTOR_TIMEOUT_SECONDS: ${STUDIO_DIRECTOR_TIMEOUT_SECONDS:-120}
   STUDIO_DIRECTOR_OUTPUT_TOKENS: ${STUDIO_DIRECTOR_OUTPUT_TOKENS:-256}
   STUDIO_DIRECTOR_CPU_THREADS: ${STUDIO_DIRECTOR_CPU_THREADS:-2}
+  STUDIO_MOMENT_VISION_ENABLED: ${STUDIO_MOMENT_VISION_ENABLED:-false}
+  STUDIO_MOMENT_VISION_MODEL: ${STUDIO_MOMENT_VISION_MODEL:-}
+  STUDIO_MOMENT_VISION_MODEL_SHA256: ${STUDIO_MOMENT_VISION_MODEL_SHA256:-}
+  STUDIO_MOMENT_VISION_TIMEOUT_SECONDS: ${STUDIO_MOMENT_VISION_TIMEOUT_SECONDS:-30}
   STUDIO_SFX_LIBRARY_ROOT: /app/assets/sfx
   STUDIO_PEXELS_ENABLED: ${STUDIO_PEXELS_ENABLED:-false}
   STUDIO_FREESOUND_ENABLED: ${STUDIO_FREESOUND_ENABLED:-false}
@@ -73,6 +84,7 @@ x-studio-environment: &studio-environment
 
 services:
   api:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: infra/docker/api.Dockerfile
@@ -82,6 +94,19 @@ services:
       <<: *studio-environment
       TMPDIR: /var/lib/studio/uploads
       STUDIO_TURNSTILE_SECRET_KEY: ${STUDIO_TURNSTILE_SECRET_KEY:-}
+      STUDIO_BILLING_ENABLED: ${STUDIO_BILLING_ENABLED:-false}
+      STUDIO_STRIPE_TEST_SECRET_KEY: ${STUDIO_STRIPE_TEST_SECRET_KEY:-}
+      STUDIO_STRIPE_WEBHOOK_SECRET: ${STUDIO_STRIPE_WEBHOOK_SECRET:-}
+      STUDIO_STRIPE_PRO_PRICE_ID: ${STUDIO_STRIPE_PRO_PRICE_ID:-}
+      STUDIO_STRIPE_STUDIO_PRICE_ID: ${STUDIO_STRIPE_STUDIO_PRICE_ID:-}
+      STUDIO_ADMINISTRATION_ENABLED: ${STUDIO_ADMINISTRATION_ENABLED:-false}
+      STUDIO_MARKETING_ENABLED: ${STUDIO_MARKETING_ENABLED:-false}
+      STUDIO_MARKETING_BATCH_SIZE: ${STUDIO_MARKETING_BATCH_SIZE:-20}
+      STUDIO_COMMERCIAL_MAINTENANCE_SECONDS: ${STUDIO_COMMERCIAL_MAINTENANCE_SECONDS:-3600}
+      STUDIO_ESTIMATED_CPU_COST_CENTS_PER_HOUR: ${STUDIO_ESTIMATED_CPU_COST_CENTS_PER_HOUR:-}
+      STUDIO_ESTIMATED_GPU_COST_CENTS_PER_HOUR: ${STUDIO_ESTIMATED_GPU_COST_CENTS_PER_HOUR:-}
+      # Destructive retention remains separately disabled until an operator opts in.
+      STUDIO_RETENTION_DELETE_ENABLED: ${STUDIO_RETENTION_DELETE_ENABLED:-false}
       # Reached only through the gateway and the web server, which overwrite X-Studio-Client-Ip.
       STUDIO_TRUST_PROXY_CLIENT_IP: "true"
     volumes:
@@ -110,6 +135,7 @@ services:
     cpus: 1.0
 
   worker:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: infra/docker/worker-cpu.Dockerfile
@@ -143,6 +169,7 @@ services:
     cpus: 2.0
 
   web:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: infra/docker/web.Dockerfile
@@ -176,6 +203,7 @@ services:
     cpus: 1.0
 
   io_worker:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: infra/docker/worker-cpu.Dockerfile
@@ -204,6 +232,7 @@ services:
     cpus: 1.0
 
   download_worker:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: infra/docker/worker-io.Dockerfile
@@ -231,6 +260,7 @@ services:
     cpus: 1.0
 
   gateway:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: infra/docker/gateway.Dockerfile
@@ -264,6 +294,7 @@ services:
   # Optional (profile "motion"): HyperFrames renders the animated brand lower third.
   # No database credentials, internal network only; renders fall back to FFmpeg without it.
   worker_motion:
+    restart: unless-stopped
     profiles: [motion]
     build:
       context: .
@@ -373,6 +404,7 @@ services:
   # come only from the catalog's pinned HTTPS sources and are checked by SHA-256 before placement.
   # No database credentials, no user media. API image, role "models".
   model_manager:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: infra/docker/api.Dockerfile
@@ -472,6 +504,8 @@ services:
     profiles: [mailtest]
     image: axllent/mailpit:v1.31.2@sha256:45e5823c8e8f4b948f62e7fac4558490b36992e25f4a8e9e8a8647eecba35624
     environment:
+      # The root filesystem is read-only; SQLite must use the writable test-only tmpfs.
+      MP_DATABASE: /data/mailpit.db
       MP_MAX_MESSAGES: "500"
       MP_SMTP_AUTH_ALLOW_INSECURE: "1"
     ports:
@@ -510,6 +544,7 @@ services:
   # Explicit local-only opt-in. Sharing worker's network namespace makes the
   # strict numeric-loopback adapter usable without permitting DNS/remote URLs.
   ollama:
+    restart: unless-stopped
     profiles: [llm]
     image: ${STUDIO_OLLAMA_IMAGE:-ollama/ollama:0.35.1@sha256:292ee7945dfc3d5840a181f3ab86fedb1e66703e02c8af98b50f4da56b7e278c}
     user: "10001:10001"
@@ -550,6 +585,7 @@ services:
     cpus: 2.0
 
   postgres:
+    restart: unless-stopped
     image: postgres:17.11-alpine3.23@sha256:9ea644da56f1a82283b173fa38a316636fe7c538991a8ae41998cd3765434991
     user: postgres
     environment:
@@ -573,6 +609,7 @@ services:
     cpus: 1.0
 
   redis:
+    restart: unless-stopped
     image: redis:7.2.16-alpine3.21@sha256:29e8589c3f9ba699b5f7aa4b3c7733c58852a3626439e619aa0ee78de08c6ca0
     user: redis
     environment:

@@ -18,17 +18,23 @@ import time
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from backend.core.errors import DomainError
 from backend.models import (
+    AccountActivity,
     AccountToken,
+    BillingAccount,
+    BillingEvent,
     Clip,
     ClipRevision,
     DeletionOperation,
+    MarketingPreference,
     MusicAsset,
     ProcessingJob,
     Project,
+    ReengagementOffer,
+    SubscriptionHistory,
     Transcript,
     TranscriptSegment,
     UsageRecord,
@@ -82,6 +88,12 @@ def export_account(session, settings, owner: UUID) -> dict:
                       "status": j.status, "created_at": _iso(j.created_at)} for j in jobs],
         })
     usage = session.scalars(select(UsageRecord).where(UsageRecord.user_id == owner).order_by(UsageRecord.recorded_at))
+    preference = session.get(MarketingPreference, owner)
+    activity = session.get(AccountActivity, owner)
+    billing = session.get(BillingAccount, owner)
+    offers = session.scalars(select(ReengagementOffer).where(ReengagementOffer.user_id == owner)
+                            .order_by(ReengagementOffer.created_at))
+    subscriptions = session.scalars(select(SubscriptionHistory).where(SubscriptionHistory.user_id == owner))
     return {
         "format": EXPORT_FORMAT, "generated_at": _iso(utcnow()),
         "account": {"id": str(user.id), "email": user.email, "role": user.role, "created_at": _iso(user.created_at),
@@ -91,6 +103,21 @@ def export_account(session, settings, owner: UUID) -> dict:
         "usage": [{"kind": u.kind, "amount": u.amount, "unit": u.unit, "recorded_at": _iso(u.recorded_at),
                    "project_id": str(u.project_id) if u.project_id else None} for u in usage],
         "projects": projects,
+        "marketing": {"email_consent": preference.email_consent if preference else False,
+                      "analytics_consent": preference.analytics_consent if preference else False,
+                      "consented_at": _iso(preference.consented_at) if preference else None,
+                      "unsubscribed_at": _iso(preference.unsubscribed_at) if preference else None,
+                      "offers": [{"id": str(o.id), "campaign_id": str(o.campaign_id), "status": o.status,
+                                  "expires_at": _iso(o.expires_at), "queued_at": _iso(o.queued_at),
+                                  "opened_at": _iso(o.opened_at), "clicked_at": _iso(o.clicked_at),
+                                  "converted_at": _iso(o.converted_at)} for o in offers]},
+        "last_seen_at": _iso(activity.last_seen_at) if activity else None,
+        "billing": {"plan": billing.plan_id, "status": billing.status,
+                    "period_start": _iso(billing.current_period_start),
+                    "period_end": _iso(billing.current_period_end),
+                    "cancel_at_period_end": billing.cancel_at_period_end} if billing else None,
+        "subscription_history": [{"status": s.status, "started_at": _iso(s.started_at),
+                                  "ended_at": _iso(s.ended_at)} for s in subscriptions],
         "notes": ["Os arquivos de vídeo e os cortes renderizados são baixados pelo Studio enquanto existirem.",
                   "Senhas não são exportadas: guardamos apenas um resumo criptográfico que não permite recuperá-las."],
     }
@@ -168,6 +195,13 @@ class AccountPurger:
             session.execute(delete(DeletionOperation).where(DeletionOperation.owner_id == user_id))
             session.execute(delete(AccountToken).where(AccountToken.user_id == user_id))
             session.execute(delete(UserQuota).where(UserQuota.user_id == user_id))
+            # The account explicitly requested its removal. Stop marketing and sever provider mappings;
+            # anonymous usage/financial deltas and the opaque subscription cohort remain for accounting.
+            session.execute(delete(ReengagementOffer).where(ReengagementOffer.user_id == user_id))
+            session.execute(delete(MarketingPreference).where(MarketingPreference.user_id == user_id))
+            session.execute(delete(AccountActivity).where(AccountActivity.user_id == user_id))
+            session.execute(delete(BillingAccount).where(BillingAccount.user_id == user_id))
+            session.execute(update(BillingEvent).where(BillingEvent.owner_id == user_id).values(owner_id=None))
             user.email = user.password_hash = user.email_verified_at = None
             user.terms_version = user.terms_accepted_at = None
             user.local_code, user.role, user.disabled = f"deleted:{user_id}", "user", True

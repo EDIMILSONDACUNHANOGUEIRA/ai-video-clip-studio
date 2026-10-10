@@ -89,6 +89,13 @@ class ReviewerAgent:
             )
             for index, decision in enumerate(plan.timeline):
                 kind = decision.action.type
+                if kind == "zoom" and any(
+                    ref.startswith("audio:") for ref in decision.action.evidence_refs
+                ):
+                    from workers.ai_editor.rules import EditingRulesEngine
+
+                    canonical, _ = EditingRulesEngine().plan(context, options, plan.profile)
+                    require(decision in canonical)
                 validate_autonomous_decision(decision, context, options, plan.profile, retained_us)
                 audit.append(
                     {"tool": kind, "decision": index, "status": "applied"}
@@ -187,6 +194,27 @@ class ReviewerAgent:
                     and bool(re.fullmatch(r"[a-f0-9]{64}", cue.sound.checksum))
                 )
             require(len(compiled.visuals) <= 3)
+            if compiled.report.get("moment_timeline") is not None:
+                from backend.schemas.moments import MomentAnalysis, MomentTimeline
+
+                moments = MomentAnalysis.model_validate(compiled.report["moment_analysis"])
+                moment_timeline = MomentTimeline.model_validate(compiled.report["moment_timeline"])
+                require(options.moment_editing is not None)
+                require(moments.duration_us == context.source_duration_us)
+                require(moment_timeline.duration_us == compiled.edl["output_duration_us"])
+                flags = {
+                    "keyword": "keywords",
+                    "reaction": "reactions",
+                    "whip": "transitions",
+                    "glitch": "transitions",
+                    "flash_transition": "transitions",
+                }
+                for item in moment_timeline.items:
+                    flag = flags.get(item.name, item.name)
+                    enabled = getattr(options.moment_editing, flag)
+                    require(enabled == item.name if flag == "transitions" else enabled is True)
+                    if item.name == "cta":
+                        require(item.text == options.moment_editing.cta_text)
             previous, total = 0, 0
             for cue in compiled.visuals:
                 require(
@@ -219,6 +247,26 @@ class ReviewerAgent:
             require(type(expected_audio) is bool)
             metadata = result["metadata"]
             expected = compiled.edl["output_duration_us"]
+            if compiled.report.get("moment_timeline") is not None:
+                from workers.rendering.moment_timing import temporal_map
+
+                mapping = temporal_map(compiled.report["moment_timeline"])
+                timeline_items = compiled.report["moment_timeline"]["items"]
+                if timeline_items:
+                    require(result.get("moment_editing", {}).get("time_map") == mapping)
+                    expected = mapping["output_duration_us"]
+                    applied = result["moment_editing"]["applied"]
+                    skipped = result["moment_editing"]["skipped"]
+                    require(
+                        sorted(item["operation"] for item in [*applied, *skipped])
+                        == list(range(len(timeline_items)))
+                    )
+                    require(
+                        all(
+                            item["name"] == timeline_items[item["operation"]]["name"]
+                            for item in [*applied, *skipped]
+                        )
+                    )
             require(result["edit_decision_list"] == compiled.edl)
             require(result["output_duration_us"] == expected)
             require(

@@ -26,6 +26,8 @@ _GAINS = {
     "product": (1.0, 1.0, 1.0),
     "podcast": (1.02, 1.0, 0.985),
     "vlog": (1.025, 1.005, 0.975),
+    "vibrant": (1.01, 1.0, 1.015),
+    "vintage": (1.035, 1.005, 0.945),
 }
 # Creative look per preset: (saturation multiplier, display-referred contrast).
 # The original four presets have no look stage, so their cubes are unchanged.
@@ -37,6 +39,8 @@ _LOOKS = {
     "product": (1.08, 1.06),
     "podcast": (0.97, 1.02),
     "vlog": (1.06, 1.02),
+    "vibrant": (1.12, 1.04),
+    "vintage": (0.88, 0.94),
 }
 
 

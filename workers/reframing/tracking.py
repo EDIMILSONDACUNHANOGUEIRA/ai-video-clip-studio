@@ -36,9 +36,7 @@ def follow_step(
         if since_face_us is not None and since_face_us <= HOLD_US:
             return previous_xy
         step = RETURN_SPEED * max(0.0, elapsed_s)
-        return tuple(
-            previous_xy[a] + max(-step, min(step, 0.5 - previous_xy[a])) for a in (0, 1)
-        )
+        return tuple(previous_xy[a] + max(-step, min(step, 0.5 - previous_xy[a])) for a in (0, 1))
     if all(abs(face_xy[a] - previous_xy[a]) <= DEAD_ZONE[a] for a in (0, 1)):
         return previous_xy
     smooth = tuple(previous_xy[a] + 0.65 * (face_xy[a] - previous_xy[a]) for a in (0, 1))
@@ -75,7 +73,14 @@ def normalize_crop(crop: dict | None, duration_us: int) -> dict:
     }:
         raise _invalid()
     mode = crop.get("mode", "auto")
-    if not isinstance(mode, str) or mode not in {"auto", "center", "fit", "fit_blur", "split", "track"}:
+    if not isinstance(mode, str) or mode not in {
+        "auto",
+        "center",
+        "fit",
+        "fit_blur",
+        "split",
+        "track",
+    }:
         raise _invalid()
     zoom = _number(crop.get("zoom", 1), 1, 2)
     x, y = _number(crop.get("x", 0.5)), _number(crop.get("y", 0.5))
@@ -141,6 +146,33 @@ def crop_filter(plan: dict, canvas=(1080, 1920)) -> str:
     from backend.schemas.output import validate_canvas
 
     width, height = validate_canvas(canvas)
+    if plan["mode"] in {"webcam_split", "people_stacked"}:
+        from backend.schemas.moments import MomentLayout
+
+        layout = MomentLayout.model_validate(
+            {key: plan[key] for key in ("mode", "regions", "confidence")}
+            | {"provider": plan["method"]}
+        )
+        half = height // 4 * 2
+        top = layout.regions[0]
+
+        def region_filter(region, target_height):
+            return (
+                f"crop=w='max(2,trunc(iw*{region.width:.6f}/2)*2)':h='max(2,trunc(ih*{region.height:.6f}/2)*2)'"
+                + f":x='trunc(iw*{region.x:.6f}/2)*2':y='trunc(ih*{region.y:.6f}/2)*2',"
+                + f"scale={width}:{target_height}:force_original_aspect_ratio=decrease,pad={width}:{target_height}:(ow-iw)/2:(oh-ih)/2:color=black"
+            )
+
+        bottom = (
+            region_filter(layout.regions[1], height - half)
+            if layout.mode == "people_stacked"
+            else f"scale={width}:{height - half}:force_original_aspect_ratio=decrease,pad={width}:{height - half}:(ow-iw)/2:(oh-ih)/2:color=black"
+        )
+        return (
+            "split=2[layout_face][layout_screen];"
+            + f"[layout_face]{region_filter(top, half)}[layout_top];"
+            + f"[layout_screen]{bottom}[layout_bottom];[layout_top][layout_bottom]vstack=inputs=2,setsar=1"
+        )
     if plan["mode"] == "fit_blur":
         return (
             "split=2[layout_bg][layout_fg];"
@@ -155,8 +187,8 @@ def crop_filter(plan: dict, canvas=(1080, 1920)) -> str:
         return (
             "split=2[layout_face][layout_screen];"
             f"[layout_face]{face}[layout_top];"
-            f"[layout_screen]scale={width}:{height-half}:force_original_aspect_ratio=decrease,"
-            f"pad={width}:{height-half}:(ow-iw)/2:(oh-ih)/2:color=black[layout_bottom];"
+            f"[layout_screen]scale={width}:{height - half}:force_original_aspect_ratio=decrease,"
+            f"pad={width}:{height - half}:(ow-iw)/2:(oh-ih)/2:color=black[layout_bottom];"
             "[layout_top][layout_bottom]vstack=inputs=2,setsar=1"
         )
     if plan["mode"] == "fit":
@@ -269,7 +301,9 @@ class ReframePlanner:
         last_time = max(0, duration - 100_000)
         sample_times = sorted({round(i * last_time / (count - 1)) for i in range(count)})
         service = self.landmark_service
-        modern_enabled = bool(service and service.enabled and service.offline_verified and service.face_model_path)
+        modern_enabled = bool(
+            service and service.enabled and service.offline_verified and service.face_model_path
+        )
         samples = []
         points, previous_frame, previous_xy = (
             [],
@@ -312,15 +346,38 @@ class ReframePlanner:
                 warnings.append("REFRAME_SAMPLE_MISSING_CENTER_FALLBACK")
                 continue
             raw = np.frombuffer(output, dtype=np.uint8)
-            rgb = raw.reshape((target_height,target_width,3)) if modern_enabled else None
-            frame = cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY) if modern_enabled else raw.reshape((target_height,target_width))
-            faces = detector.detectMultiScale(cv2.equalizeHist(frame),scaleFactor=1.1,minNeighbors=4,minSize=(24,24)) if detector is not None else []
-            boxes = [(float(x)/target_width,float(y)/target_height,float(x+w)/target_width,float(y+h)/target_height,0.65) for x,y,w,h in faces]
-            sample = {"time_us":relative_us,"frame":frame,"faces":boxes}
+            rgb = raw.reshape((target_height, target_width, 3)) if modern_enabled else None
+            frame = (
+                cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+                if modern_enabled
+                else raw.reshape((target_height, target_width))
+            )
+            faces = (
+                detector.detectMultiScale(
+                    cv2.equalizeHist(frame), scaleFactor=1.1, minNeighbors=4, minSize=(24, 24)
+                )
+                if detector is not None
+                else []
+            )
+            boxes = [
+                (
+                    float(x) / target_width,
+                    float(y) / target_height,
+                    float(x + w) / target_width,
+                    float(y + h) / target_height,
+                    0.65,
+                )
+                for x, y, w, h in faces
+            ]
+            sample = {"time_us": relative_us, "frame": frame, "faces": boxes}
             if modern_enabled:
-                encoded, jpeg = cv2.imencode(".jpg", cv2.cvtColor(rgb,cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY,80])
+                encoded, jpeg = cv2.imencode(
+                    ".jpg", cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 80]
+                )
                 if not encoded:
-                    raise MediaError("reframe_decode_failed", "Não foi possível analisar o enquadramento.")
+                    raise MediaError(
+                        "reframe_decode_failed", "Não foi possível analisar o enquadramento."
+                    )
                 sample["jpeg"] = jpeg.tobytes()
             samples.append(sample)
         from workers.reframing.face_association import (
@@ -329,12 +386,17 @@ class ReframePlanner:
             stable_initial_face,
         )
 
-        modern = detect_modern_batches(service if modern_enabled else None,samples,check=self.runner._remaining_timeout)
+        modern = detect_modern_batches(
+            service if modern_enabled else None, samples, check=self.runner._remaining_timeout
+        )
         initial = []
         for sample in samples[:3]:
-            if initial and (sample["time_us"]-samples[0]["time_us"] > 1_000_000 or float(np.mean(cv2.absdiff(sample["frame"],samples[0]["frame"]))) > 48):
+            if initial and (
+                sample["time_us"] - samples[0]["time_us"] > 1_000_000
+                or float(np.mean(cv2.absdiff(sample["frame"], samples[0]["frame"]))) > 48
+            ):
                 break
-            initial.append(modern.get(sample["time_us"],sample["faces"]))
+            initial.append(modern.get(sample["time_us"], sample["faces"]))
         association = FaceAssociation(stable_initial_face(initial))
         modern_count = 0
         if modern_enabled and not modern:
@@ -351,12 +413,12 @@ class ReframePlanner:
                 previous_xy = (0.5, 0.5)
             faces = modern.get(relative_us, sample["faces"])
             modern_count += int(relative_us in modern)
-            face = association.choose(faces,relative_us,previous_xy,scene_reset=scene_reset)
+            face = association.choose(faces, relative_us, previous_xy, scene_reset=scene_reset)
             xy = None
             if face is not None:
                 xy = (
-                    (face[0]+face[2])/2,
-                    (face[1]+face[3])/2,
+                    (face[0] + face[2]) / 2,
+                    (face[1] + face[3]) / 2,
                 )
                 face_frames += 1
                 last_face_us = relative_us
@@ -408,19 +470,38 @@ class ReframePlanner:
             # Frames before the first face start already on it, so the crop does not
             # glide in from the center. Back-fill stops at the first scene cut.
             first = points[first_face_index]
-            scene_start = max((i for i in range(first_face_index+1) if points[i]["scene_reset"]), default=0)
-            for i in range(scene_start,first_face_index):
+            scene_start = max(
+                (i for i in range(first_face_index + 1) if points[i]["scene_reset"]), default=0
+            )
+            for i in range(scene_start, first_face_index):
                 points[i] = {**points[i], "x": first["x"], "y": first["y"]}
         return {
             **options,
             "mode": "split" if split_layout else "track",
             "keyframes": points,
-            "method": "mediapipe_bytetrack_face_hold" if modern_count else "haar_bytetrack_face_hold" if face_frames and association.available else "haar_face_hold",
-            **({"modern_frames":modern_count,"association":"bytetrack" if association.available else "area_distance_fallback"} if face_frames or modern_count else {}),
+            "method": "mediapipe_bytetrack_face_hold"
+            if modern_count
+            else "haar_bytetrack_face_hold"
+            if face_frames and association.available
+            else "haar_face_hold",
+            **(
+                {
+                    "modern_frames": modern_count,
+                    "association": "bytetrack"
+                    if association.available
+                    else "area_distance_fallback",
+                }
+                if face_frames or modern_count
+                else {}
+            ),
             "analyzed_frames": analyzed_frames,
             "face_frames": face_frames,
             "motion_frames": motion_frames,
             "scene_resets": resets,
-            "model_sha256": service.face_model_sha256 if modern_count else MODEL_SHA256 if detector is not None else None,
+            "model_sha256": service.face_model_sha256
+            if modern_count
+            else MODEL_SHA256
+            if detector is not None
+            else None,
             "warnings": sorted(set(warnings)),
         }

@@ -272,7 +272,7 @@ class JobService:
                         ProcessingJob.status.not_in(("COMPLETED", "FAILED")),
                     )
                 )
-                if active >= getattr(self.settings, "max_pending_jobs", 5):
+                if active >= getattr(self.settings, "max_pending_jobs", 5) and not (self.settings.is_cloud and owner.role == "admin"):
                     raise DomainError(
                         "JOB_QUOTA_EXCEEDED",
                         "Limite de processamentos em andamento atingido.",
@@ -280,6 +280,16 @@ class JobService:
                     )
                 # Plan limits (cloud mode only), under the same owner lock as the count above.
                 self._admit_plan(session, owner_id, configuration.get("pipeline"))
+                from backend.services import quotas, retention
+
+                retention.require_available(session, self.settings, video.storage_key)
+                if configuration.get("pipeline") == "clips":
+                    quotas.require_video_admission(session, self.settings, owner_id, video_id)
+                if configuration.get("pipeline") in {"clips", "render"}:
+                    if quotas.free_watermark(session, self.settings, owner_id):
+                        configuration["commercial_watermark"] = True
+                    else:
+                        configuration.pop("commercial_watermark", None)
                 if video.status == "FAILED":
                     # An explicit new request retries historical operational failures.
                     # Quarantine still requires checksum/probe/full decode before READY.
@@ -638,6 +648,9 @@ class JobService:
             job.status, job.stage, job.progress = "COMPLETED", "DOWNLOAD_COMPLETE", 100
             job.updated_at = now
             self._event(session, job, "COMPLETED", {"bytes": stored.size})
+            from backend.services.retention import register_new
+
+            register_new(session, self.settings, video, job.owner_id, now=now, new_publication=True)
             return True
 
     def complete(
@@ -715,6 +728,10 @@ class JobService:
             session.flush()
             if publish is not None:
                 publish(session, job)
+            from backend.services.retention import register_new
+
+            for artifact in session.scalars(select(MediaArtifact).where(MediaArtifact.job_id == job.id)):
+                register_new(session, self.settings, artifact, job.owner_id, now=now)
             if usage:
                 from backend.services import quotas
 

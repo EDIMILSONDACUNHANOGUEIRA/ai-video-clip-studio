@@ -290,6 +290,10 @@ def register_account_routes(app, settings, sessions, *, redis_factory=None):
             user = session.get(User, owner, with_for_update=True)
             account_lifecycle.require_deletion_confirmation(user, body.current_password.get_secret_value(),
                                                             body.confirmation)
+            from backend.services import billing
+            # Do not disable a paying account while a confirmed or pending checkout can still charge it.
+            provider = getattr(app.state, "billing_provider", None)
+            billing.cancel_for_deletion(session, settings, provider, owner)
             email = user.email
             active = account_lifecycle.request_deletion(session, user, app.state.jobs)
         for job_id in active:

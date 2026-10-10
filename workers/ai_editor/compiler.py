@@ -160,11 +160,17 @@ def compile_edit(
                 raise ValueError("Unsafe deterministic decision")
         if action.type == "zoom":
             refs = [e for e in plan.evidence if e.ref in action.evidence_refs]
-            if not any(
+            segment_grounded = any(
                 e.ref.startswith("segment:")
                 and e.start_us <= decision.start_us < decision.end_us <= e.end_us
                 for e in refs
-            ):
+            )
+            measured_grounded = (
+                decision.start_us,
+                decision.end_us,
+                action.model_dump_json(),
+            ) in safe and any(e.ref.startswith("audio:") for e in refs)
+            if not segment_grounded and not measured_grounded:
                 raise ValueError("Zoom must lie inside a trusted segment")
         if action.type == "caption_emphasis":
             for ref in action.evidence_refs:

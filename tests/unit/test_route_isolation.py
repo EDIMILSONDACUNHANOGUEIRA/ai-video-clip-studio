@@ -8,20 +8,39 @@ shows the ids are real.
 """
 
 import io
+from datetime import timedelta
 from uuid import UUID
 
-import pytest
 from fastapi.routing import APIRoute
 from sqlalchemy import select
 from test_account_data import project_with_media, site  # noqa: F401 - the cloud + S3 fixture
 from test_account_flows import login, verified_account
 from test_cloud_mode import ORIGIN
 
-from backend.models import Clip, MediaArtifact, MusicAsset
+from backend.models import (
+    Clip,
+    MarketingCampaign,
+    MediaArtifact,
+    MusicAsset,
+    ReengagementOffer,
+    utcnow,
+)
 from backend.services.deletion import DeletionService
 from storage.keys import object_key
 
 GLOBAL_OR_CAPABILITY = {"token", "model_id", "font_id", "name"}  # not per-account resources
+IDENTIFIERS = {
+    "/v1/admin/plans/{identifier}": "plan_id",
+    "/v1/admin/users/{identifier}": "owner_id",
+    "/v1/admin/users/{identifier}/grant": "owner_id",
+    "/v1/admin/users/{identifier}/projects": "owner_id",
+    "/v1/admin/projects/{identifier}/clips": "project_id",
+    "/v1/admin/artifacts/{identifier}/download-url": "artifact_id",
+    "/v1/admin/campaigns/{identifier}": "campaign_id",
+    "/v1/marketing/offers/{identifier}/open": "offer_id",
+    "/v1/marketing/offers/{identifier}/click": "offer_id",
+}
+REASON = {"reason": "Teste de isolamento com conta fictícia"}
 BODIES = {
     ("POST", "/v1/projects/{project_id}/processing-jobs"): lambda ids: {"video_id": ids["video_id"]},
     ("POST", "/v1/projects/{project_id}/video-imports"): lambda ids: {
@@ -29,6 +48,15 @@ BODIES = {
     ("PUT", "/v1/projects/{project_id}/brand-kit"): lambda ids: {},
     ("POST", "/v1/deletions/{operation_id}/execute"): lambda ids: {"confirmed": True},
     ("POST", "/v1/deletions/{operation_id}/cancel-jobs"): lambda ids: {"confirmed": True},
+    ("PUT", "/v1/admin/plans/{identifier}"): lambda ids: {**REASON, "title": "Plano fictício"},
+    ("PATCH", "/v1/admin/users/{identifier}"): lambda ids: {**REASON, "disabled": True},
+    ("POST", "/v1/admin/users/{identifier}/grant"): lambda ids: {**REASON, "plan": "free"},
+    ("POST", "/v1/admin/users/{identifier}/projects"): lambda ids: REASON,
+    ("POST", "/v1/admin/projects/{identifier}/clips"): lambda ids: REASON,
+    ("POST", "/v1/admin/artifacts/{identifier}/download-url"): lambda ids: REASON,
+    ("PUT", "/v1/admin/campaigns/{identifier}"): lambda ids: {**REASON, "title": "Campanha fictícia"},
+    ("POST", "/v1/marketing/offers/{identifier}/open"): lambda ids: {"token": "0" * 64},
+    ("POST", "/v1/marketing/offers/{identifier}/click"): lambda ids: {"token": "0" * 64},
 }
 # Uploads get a file that passes the format checks, so the ownership check is what refuses them.
 PNG = (b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (64).to_bytes(4, "big") + (64).to_bytes(4, "big")
@@ -59,9 +87,17 @@ def owner_graph(app, owner):
         music = MusicAsset(project_id=project, storage_key=song.key, checksum=song.checksum, bytes=song.size,
                            mime_type="audio/mpeg", original_name="minha-musica.mp3", status="READY", duration_us=1_000_000)
         session.add(music)
+        campaign = MarketingCampaign(title="Campanha fictícia", subject="Mensagem fictícia",
+                                     body="Retome um projeto com {discount}% de desconto.")
+        session.add(campaign)
+        session.flush()
+        offer = ReengagementOffer(campaign_id=campaign.id, user_id=owner,
+                                  status="queued", expires_at=utcnow() + timedelta(days=1))
+        session.add(offer)
         session.flush()
         ids = {"project_id": str(project), "video_id": str(video), "job_id": str(job), "clip_id": str(clip),
-               "artifact_id": str(artifact.id), "asset_id": str(music.id), "revision": "1"}
+               "artifact_id": str(artifact.id), "asset_id": str(music.id), "revision": "1",
+               "owner_id": str(owner), "plan_id": "free", "campaign_id": str(campaign.id), "offer_id": str(offer.id)}
     operation = DeletionService(app.state.session_factory, storage, app.state.jobs).preview(owner, project, "project")
     ids["operation_id"] = operation["id"]
     return ids
@@ -77,7 +113,8 @@ def call(client, method, path, template, ids):
 
 
 def test_no_route_lets_one_account_reach_another_accounts_resources(site):  # noqa: F811
-    app, _, _, _ = site
+    app, settings, _, _ = site
+    settings.administration_enabled = settings.commercial_enabled = settings.marketing_enabled = True
     owner = verified_account(app, "dona@exemplo.com")
     ids = owner_graph(app, owner)
     verified_account(app, "intrusa@exemplo.com")
@@ -89,11 +126,20 @@ def test_no_route_lets_one_account_reach_another_accounts_resources(site):  # no
         names = set(route.param_convertors)
         if not names or names & GLOBAL_OR_CAPABILITY or route.path.endswith("/events/stream"):
             continue
-        assert names <= set(ids), f"new path parameter in {route.path}: extend this test"
-        path = route.path.format(**ids)
+        path_ids = dict(ids)
+        if "identifier" in names:
+            assert route.path in IDENTIFIERS, f"new resource identifier in {route.path}: extend this test"
+            path_ids["identifier"] = ids[IDENTIFIERS[route.path]]
+        assert names <= set(path_ids), f"new path parameter in {route.path}: extend this test"
+        path = route.path.format(**path_ids)
         for method in sorted(route.methods - {"HEAD"}):
             answer = call(intruder, method, path, route.path, ids)
             assert answer.status_code in {400, 403, 404, 409, 422}, (method, route.path, answer.status_code, answer.text[:200])
+            if route.path in IDENTIFIERS:
+                # Existing ids and valid closed bodies must reach the admin authorization guard.
+                # Public offers instead hide existence behind their purpose-bound capability.
+                expected = 403 if route.path.startswith("/v1/admin/") else 404
+                assert answer.status_code == expected, (method, route.path, answer.status_code)
             for secret in ("Segredo da conta A", "dona@exemplo.com", "minha-aula.mp4", "minha-musica.mp3", "olá pessoal",
                            f"users/{owner}"):
                 assert secret not in answer.text, (method, route.path)

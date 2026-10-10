@@ -19,6 +19,7 @@ FIELDS = ("job_id", "user_id", "project_id", "worker", "phase", "duration_ms", "
 EVENTS = "studio.events"
 _context: contextvars.ContextVar[dict] = contextvars.ContextVar("studio_log_context", default={})  # noqa: B039
 PATTERNS = (
+    (re.compile(r"(/v1/(?:storage/(?:uploads|downloads)|retention/bundles)/)[A-Za-z0-9_-]{50,2048}"), r"\1[REDACTED]"),
     (re.compile(r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{6,}"), r"\1[REDACTED]"),
     (re.compile(r"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|authorization|cookie)"
                 r"(\"?\s*[=:]\s*\"?)([^\s,;&\"'}]+)"), r"\1\2[REDACTED]"),

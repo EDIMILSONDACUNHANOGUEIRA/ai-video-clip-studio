@@ -405,6 +405,10 @@ class _LocalHTTPProvider(LLMProvider):
 class OllamaProvider(_LocalHTTPProvider):
     name = "ollama"
 
+    @staticmethod
+    def _structured_messages(request, *, catalog_indexed=False):
+        return _structured_messages(request, catalog_indexed=catalog_indexed)
+
     def __init__(
         self, base_url, *, transport=None, output_tokens=MAX_OUTPUT_TOKENS, cpu_threads=None
     ):
@@ -606,8 +610,7 @@ class OllamaProvider(_LocalHTTPProvider):
         messages = (
             producer_messages(request)
             if structured and schema is ProducedEvaluation
-            else
-            _structured_messages(request, catalog_indexed=bool(catalog))
+            else self._structured_messages(request, catalog_indexed=bool(catalog))
             if structured
             else _messages(request)
         )

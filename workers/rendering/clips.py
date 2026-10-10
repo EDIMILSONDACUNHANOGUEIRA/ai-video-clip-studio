@@ -92,7 +92,11 @@ def _branding(value):
     worker rendered it, the animated name card that replaces the static one."""
     if value is None:
         return None, None, None
-    if not isinstance(value, dict) or set(value) - {"watermark", "lower_third", "motion_lower_third"}:
+    if not isinstance(value, dict) or set(value) - {
+        "watermark",
+        "lower_third",
+        "motion_lower_third",
+    }:
         raise MediaError("BRANDING_INVALID", "Elementos de marca inválidos.")
     watermark = value.get("watermark")
     if watermark is not None:
@@ -100,19 +104,26 @@ def _branding(value):
             not isinstance(watermark, dict)
             or set(watermark) != {"path", "position", "opacity", "scale"}
             or watermark["position"] not in {"top_left", "top_right", "bottom_left", "bottom_right"}
-            or type(watermark["opacity"]) is not float or not 0.2 <= watermark["opacity"] <= 1
-            or type(watermark["scale"]) is not float or not 0.06 <= watermark["scale"] <= 0.25
+            or type(watermark["opacity"]) is not float
+            or not 0.2 <= watermark["opacity"] <= 1
+            or type(watermark["scale"]) is not float
+            or not 0.06 <= watermark["scale"] <= 0.25
         ):
             raise MediaError("BRANDING_INVALID", "Marca d'água inválida.")
         path = _source(watermark["path"])
-        if path.suffix.lower() not in {".png", ".jpg", ".jpeg"} or path.stat().st_size > 8 * 1024**2:
+        if (
+            path.suffix.lower() not in {".png", ".jpg", ".jpeg"}
+            or path.stat().st_size > 8 * 1024**2
+        ):
             raise MediaError("BRANDING_INVALID", "Marca d'água inválida.")
         watermark = {**watermark, "path": path}
     motion = value.get("motion_lower_third")
     if motion is not None:
         if (
-            not isinstance(motion, dict) or set(motion) != {"path", "duration_us"}
-            or type(motion["duration_us"]) is not int or not 2_000_000 <= motion["duration_us"] <= 6_000_000
+            not isinstance(motion, dict)
+            or set(motion) != {"path", "duration_us"}
+            or type(motion["duration_us"]) is not int
+            or not 2_000_000 <= motion["duration_us"] <= 6_000_000
         ):
             raise MediaError("BRANDING_INVALID", "Lower third animado inválido.")
         path = _source(motion["path"])
@@ -132,7 +143,7 @@ def watermark_filter(watermark, index, canvas=(1080, 1920)):
 
 def watermark_overlay(watermark, canvas=(1080, 1920)):
     # 6% safe margin, matching the caption/subject safe area.
-    margin_x, margin_y = round(.06 * canvas[0]), round(.06 * canvas[1])
+    margin_x, margin_y = round(0.06 * canvas[0]), round(0.06 * canvas[1])
     x = str(margin_x) if watermark["position"].endswith("left") else f"main_w-overlay_w-{margin_x}"
     y = str(margin_y) if watermark["position"].startswith("top") else f"main_h-overlay_h-{margin_y}"
     return f"overlay=x={x}:y={y}:shortest=1:eof_action=pass"
@@ -188,7 +199,13 @@ def _edited_filters(
             # A silent timing stream keeps each video-only concat span at its
             # requested duration. It is discarded when music is also absent.
             filters.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={b - a:.6f}[a{index}]")
-    voice_label = "discarded_voice" if voice_override_index is not None else "voice_raw" if voice_filter else "voice"
+    voice_label = (
+        "discarded_voice"
+        if voice_override_index is not None
+        else "voice_raw"
+        if voice_filter
+        else "voice"
+    )
     filters.append(
         "".join(f"[v{i}][a{i}]" for i in range(count))
         + f"concat=n={count}:v=1:a=1[joinedv][{voice_label}]"
@@ -233,9 +250,10 @@ def _edited_filters(
 
 
 class ClipRenderer:
-    def __init__(self, runner: FFmpegRunner, *, landmark_service=None):
+    def __init__(self, runner: FFmpegRunner, *, landmark_service=None, moment_settings=None):
         self.runner, self.probe = runner, MediaProbe(runner)
         self.landmark_service = landmark_service
+        self.moment_settings = moment_settings
 
     def render_clip(
         self,
@@ -266,8 +284,22 @@ class ClipRenderer:
         preview_width: int | None = None,
         branding: dict | None = None,
         output_format: str | None = None,
+        moment_timeline=None,
+        moment_layout=None,
+        commercial_watermark: bool = False,
     ) -> dict:
         start_us, end_us = _interval(start_us, end_us)
+        if type(commercial_watermark) is not bool:
+            raise MediaError("WATERMARK_INVALID", "Configuração de marca d'água inválida.")
+        moment_plan = None
+        if moment_timeline is not None:
+            from backend.schemas.moments import MomentTimeline
+
+            moment_plan = MomentTimeline.model_validate(moment_timeline)
+        if moment_layout is not None:
+            from backend.schemas.moments import MomentLayout
+
+            moment_layout = MomentLayout.model_validate(moment_layout).model_dump(mode="json")
         edl = edit_decision_list(start_us, end_us, keep_intervals)
         effects = validate_effects(effects, edl["output_duration_us"])
         try:
@@ -302,9 +334,12 @@ class ClipRenderer:
             )
         try:
             with self.runner.total_budget():
-                return self._render(
+                target = destination
+                if moment_plan is not None and moment_plan.items:
+                    target = Path(destination).parent / ("moment-base-" + uuid.uuid4().hex + ".mp4")
+                result = self._render(
                     source,
-                    destination,
+                    target,
                     start_us,
                     end_us,
                     words,
@@ -329,7 +364,21 @@ class ClipRenderer:
                     preview_width,
                     branding,
                     output_format,
+                    commercial_watermark and not (moment_plan is not None and moment_plan.items),
+                    moment_layout,
                 )
+                if moment_plan is not None and moment_plan.items:
+                    from workers.rendering.moments import render_moments
+
+                    result = render_moments(
+                        result,
+                        destination,
+                        moment_plan,
+                        self.runner,
+                        settings=self.moment_settings,
+                        commercial_watermark=commercial_watermark,
+                    )
+                return result
         finally:
             self.runner.total_deadline = previous_deadline
 
@@ -361,6 +410,8 @@ class ClipRenderer:
         preview_width=None,
         branding=None,
         output_format=None,
+        commercial_watermark=False,
+        moment_layout=None,
     ):
         watermark, lower_third, motion = _branding(branding)
         if preview_width not in (None, 360, 540):
@@ -372,8 +423,21 @@ class ClipRenderer:
             canvas = output_size(output_format)
         except ValueError:
             raise MediaError("OUTPUT_FORMAT_INVALID", "Formato de saída inválido.") from None
-        size = canvas if preview_width is None else (preview_width, round(preview_width * canvas[1] / canvas[0] / 2) * 2)
+        size = (
+            canvas
+            if preview_width is None
+            else (preview_width, round(preview_width * canvas[1] / canvas[0] / 2) * 2)
+        )
         downscale = "" if preview_width is None else f",scale={size[0]}:{size[1]}:flags=bilinear"
+        commercial_filter = ""
+        if commercial_watermark:
+            from workers.captions.renderer import FONT_DIRECTORY
+
+            commercial_filter = (
+                "drawtext=fontfile="
+                + filter_path(FONT_DIRECTORY / "Poppins-Regular.ttf")
+                + f":text='ClipStudio':fontcolor=white@0.8:fontsize={round(canvas[0] * 0.026)}:x=w-tw-w*.04:y=h-th-h*.04:box=1:boxcolor=black@0.3:boxborderw=8,"
+            )
         source = _source(source)
         destination = _destination(destination, source)
         if destination.suffix.lower() != ".mp4":
@@ -392,14 +456,19 @@ class ClipRenderer:
             try:
                 with wave.open(str(voice_override), "rb") as voice:
                     valid = (
-                        metadata["has_audio"] and voice.getframerate() == 48000
-                        and voice.getsampwidth() == 2 and voice.getnchannels() in {1, 2}
-                        and abs(voice.getnframes() / 48000 - edl["output_duration_us"] / 1e6) < 0.002
+                        metadata["has_audio"]
+                        and voice.getframerate() == 48000
+                        and voice.getsampwidth() == 2
+                        and voice.getnchannels() in {1, 2}
+                        and abs(voice.getnframes() / 48000 - edl["output_duration_us"] / 1e6)
+                        < 0.002
                     )
             except (wave.Error, OSError):
                 valid = False
             if not valid:
-                raise MediaError("VOICE_OVERRIDE_INVALID", "O áudio processado perdeu seu alinhamento.")
+                raise MediaError(
+                    "VOICE_OVERRIDE_INVALID", "O áudio processado perdeu seu alinhamento."
+                )
         if end_us > metadata["duration_us"] + 35_000:
             raise MediaError("clip_interval_invalid", "O intervalo excede a duração do vídeo.")
         music_options = _music_options(music)
@@ -443,12 +512,23 @@ class ClipRenderer:
         expected_audio = metadata["has_audio"] or music_options is not None or bool(sound_inputs)
         # Detector frames are decoded only by the protocol-restricted runner.
         # The renderer selects the actual non-cover stream index.
-        plan = ReframeAgent(self.runner,landmark_service=self.landmark_service).plan(
+        plan = ReframeAgent(self.runner, landmark_service=self.landmark_service).plan(
             source, metadata, start_us=start_us, end_us=end_us, crop=crop, progress=progress
         )
+        if moment_layout is not None:
+            plan["warnings"] = sorted(set(plan["warnings"] + moment_layout["warnings"]))
+            if moment_layout["mode"] != "face_hold":
+                plan = {
+                    **plan,
+                    "mode": moment_layout["mode"],
+                    "regions": moment_layout["regions"],
+                    "method": moment_layout["provider"],
+                    "confidence": moment_layout["confidence"],
+                }
         subject_layout = None
         if subject_visual is not None:
             from workers.ai_editor.subject_layout import SubjectAwareLayoutAgent
+
             rotation = abs(metadata.get("rotation_degrees", 0)) % 360
             sar_value = str(metadata.get("sample_aspect_ratio") or "1:1")
             sar = Fraction("1" if sar_value in {"N/A", "0:1"} else sar_value.replace(":", "/"))
@@ -460,9 +540,13 @@ class ClipRenderer:
                     display_width, display_height, sar = display_height, display_width, 1 / sar
                 display_width = max(2, math.floor(display_width * sar / 2) * 2)
                 subject_layout = SubjectAwareLayoutAgent().configure(
-                    style, subject_visual, plan,
-                    source_width=display_width, source_height=display_height,
-                    start_us=start_us, end_us=end_us,
+                    style,
+                    subject_visual,
+                    plan,
+                    source_width=display_width,
+                    source_height=display_height,
+                    start_us=start_us,
+                    end_us=end_us,
                     canvas=canvas,
                 )
                 style = subject_layout.style
@@ -478,8 +562,11 @@ class ClipRenderer:
             turns = list(speaker_turns or [])
             if edited:
                 regions, turns = project_times(edl, regions), project_turns(edl, turns)
-            smart_kwargs = {"smart": smart_captions, "speaker_turns": turns,
-                            "subject_regions": regions}
+            smart_kwargs = {
+                "smart": smart_captions,
+                "speaker_turns": turns,
+                "subject_regions": regions,
+            }
         if edited:
             words, segments, caption_warnings = project_captions(edl, words, segments)
             warnings.extend(caption_warnings)
@@ -548,21 +635,40 @@ class ClipRenderer:
             arguments.extend(["-protocol_whitelist", "file,pipe", "-i", str(visual["path"])])
         voice_override_index = None
         if voice_override is not None:
-            voice_override_index = 1 + int(music_options is not None) + len(sound_inputs) + len(visual_inputs)
+            voice_override_index = (
+                1 + int(music_options is not None) + len(sound_inputs) + len(visual_inputs)
+            )
             arguments.extend(["-protocol_whitelist", "file,pipe", "-i", str(voice_override)])
         watermark_index = None
         if watermark is not None:
             watermark_index = (
-                1 + int(music_options is not None) + len(sound_inputs) + len(visual_inputs)
+                1
+                + int(music_options is not None)
+                + len(sound_inputs)
+                + len(visual_inputs)
                 + int(voice_override is not None)
             )
-            arguments.extend(["-protocol_whitelist", "file,pipe", "-loop", "1", "-framerate", "30",
-                              "-i", str(watermark["path"])])
+            arguments.extend(
+                [
+                    "-protocol_whitelist",
+                    "file,pipe",
+                    "-loop",
+                    "1",
+                    "-framerate",
+                    "30",
+                    "-i",
+                    str(watermark["path"]),
+                ]
+            )
         motion_index = None
         if motion is not None:
             motion_index = (
-                1 + int(music_options is not None) + len(sound_inputs) + len(visual_inputs)
-                + int(voice_override is not None) + int(watermark is not None)
+                1
+                + int(music_options is not None)
+                + len(sound_inputs)
+                + len(visual_inputs)
+                + int(voice_override is not None)
+                + int(watermark is not None)
             )
             arguments.extend(["-protocol_whitelist", "file,pipe", "-i", str(motion["path"])])
         video_filter = (
@@ -571,6 +677,7 @@ class ClipRenderer:
             + crop_filter(plan, canvas)
             + ",fps=30,format=yuv420p,"
             + color_filter
+            + commercial_filter
             + "ass=filename="
             + filter_path(Path(captions["paths"]["ass"]))
             + ":fontsdir="
@@ -598,8 +705,15 @@ class ClipRenderer:
             or motion is not None
         ):
             filters = _edited_filters(
-                metadata, edl, plan, volume, music_options, bool(sound_inputs), voice_filter,
-                voice_override_index, canvas,
+                metadata,
+                edl,
+                plan,
+                volume,
+                music_options,
+                bool(sound_inputs),
+                voice_filter,
+                voice_override_index,
+                canvas,
             )
             filters = mix_sound_filters(
                 filters,
@@ -608,7 +722,10 @@ class ClipRenderer:
                 duration_us=edl["output_duration_us"],
             )
             video_label = visual_filters(
-                filters, visual_inputs, first_input=(2 if music_options else 1) + len(sound_inputs), canvas=canvas
+                filters,
+                visual_inputs,
+                first_input=(2 if music_options else 1) + len(sound_inputs),
+                canvas=canvas,
             )
             graded = (
                 f"[{video_label}]fps=30,"
@@ -621,7 +738,11 @@ class ClipRenderer:
                 # The logo sits above effects/grade and below captions.
                 filters.append(graded[:-1] + "[prewatermark]")
                 filters.append(watermark_filter(watermark, watermark_index, canvas))
-                graded = "[prewatermark][watermark]" + watermark_overlay(watermark, canvas) + ",format=yuv420p,"
+                graded = (
+                    "[prewatermark][watermark]"
+                    + watermark_overlay(watermark, canvas)
+                    + ",format=yuv420p,"
+                )
             if motion is not None:
                 # The animated lower third sits where the static one would: above the logo,
                 # below the captions.
@@ -633,6 +754,7 @@ class ClipRenderer:
                 graded = f"[premotion][{motion_label}]" + motion_overlay() + ",format=yuv420p,"
             filters.append(
                 graded
+                + commercial_filter
                 + "ass=filename="
                 + filter_path(Path(captions["paths"]["ass"]))
                 + ":fontsdir="
@@ -718,7 +840,11 @@ class ClipRenderer:
             },
             "warnings": sorted(set(plan["warnings"] + captions["warnings"] + warnings)),
             **({"preview": {"width": size[0], "height": size[1]}} if preview_width else {}),
-            **({"subject_layout": subject_layout.model_dump(mode="json")} if subject_layout else {}),
+            **(
+                {"subject_layout": subject_layout.model_dump(mode="json")} if subject_layout else {}
+            ),
+            **({"commercial_watermark": True} if commercial_watermark else {}),
+            **({"moment_layout": moment_layout} if moment_layout is not None else {}),
         }
 
 

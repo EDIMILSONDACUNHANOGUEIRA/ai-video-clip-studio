@@ -8,6 +8,7 @@ from backend.schemas.editing import StrictModel
 ColorPreset = Literal[
     "neutral", "warm", "cool", "cinematic",
     "clean", "natural", "cinematic_soft", "cold", "product", "podcast", "vlog",
+    "vibrant", "vintage",
 ]
 RGBPixel = Annotated[list[Annotated[float, Field(ge=0, le=1)]], Field(min_length=3, max_length=3)]
 

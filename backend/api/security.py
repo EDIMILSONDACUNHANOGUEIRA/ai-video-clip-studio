@@ -1,4 +1,5 @@
 import hmac
+import re
 import secrets
 from uuid import UUID
 
@@ -17,7 +18,15 @@ PUBLIC_ROUTES = {
     ("POST", "/v1/auth/session"), ("POST", "/v1/auth/login"), ("POST", "/v1/auth/register"),
     ("GET", "/v1/auth/config"), ("POST", "/v1/auth/password/forgot"), ("POST", "/v1/auth/password/reset"),
     ("POST", "/v1/auth/email/verify"), ("POST", "/v1/auth/email/confirm-change"),
+    # A provider authenticates the exact webhook route by its signed body, not a browser cookie.
+    ("POST", "/v1/billing/webhook"),
+    # Unsubscribe uses its own purpose-bound capability; browser Origin is still mandatory.
+    ("POST", "/v1/marketing/unsubscribe"),
 }
+MARKETING_CAPABILITY = re.compile(
+    r"^/v1/marketing/offers/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/(?:open|click)$"
+)
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Capability URLs: the signed token in the path is bound to its account, size and expiry.
 CSRF_EXEMPT_PREFIXES = ("/v1/storage/uploads/", "/v1/storage/downloads/")
@@ -68,8 +77,11 @@ class RequestGuard:
             return
         path = scope["path"]
         unsafe = scope["method"] not in SAFE_METHODS
-        is_session_route = (scope["method"], path) in PUBLIC_ROUTES
-        if self.settings.is_cloud and is_session_route and unsafe and not origin:
+        is_session_route = (scope["method"], path) in PUBLIC_ROUTES or (
+            scope["method"] == "POST" and MARKETING_CAPABILITY.fullmatch(path) is not None
+        )
+        provider_webhook = (scope["method"], path) == ("POST", "/v1/billing/webhook")
+        if self.settings.is_cloud and is_session_route and unsafe and not origin and not provider_webhook:
             # Login, registration and email links are form posts from the site only.
             await JSONResponse({"error": {"code": "CSRF_ORIGIN_REQUIRED"}}, 403)(scope, receive, send)
             return

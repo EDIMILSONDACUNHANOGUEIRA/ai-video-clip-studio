@@ -1,0 +1,16 @@
+{
+  "Rules": [
+    {
+      "ID": "studio-opt-in-source-orphans-v1",
+      "Status": "Disabled",
+      "Filter": {"Prefix": "expiration-managed/v1/sources/"},
+      "Expiration": {"Days": 4}
+    },
+    {
+      "ID": "studio-opt-in-edit-orphans-v1",
+      "Status": "Disabled",
+      "Filter": {"Prefix": "expiration-managed/v1/edits/"},
+      "Expiration": {"Days": 10}
+    }
+  ]
+}

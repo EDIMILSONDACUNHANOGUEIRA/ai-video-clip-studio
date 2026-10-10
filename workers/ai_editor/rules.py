@@ -142,6 +142,37 @@ class EditingRulesEngine:
                 context, profile, visual, EMPHASIS_WORDS
             )
             decisions.extend(zooms)
+        if options.moment_editing is not None and options.moment_editing.punch_in and options.zoom:
+            # Additional opt-in anchors use measured PCM, including gameplay without keywords.
+            import statistics
+
+            bins = context.audio.bins if context.audio and context.audio.available else []
+            visible_bins = [
+                b for b in bins if context.start_us <= b.start_us < b.end_us <= context.end_us
+            ]
+            active = [b.rms for b in visible_bins if b.rms > 0.015]
+            threshold = max(0.08, statistics.median(active) * 1.9) if active else 1.0
+            selected = []
+            for item in sorted(visible_bins, key=lambda b: (-b.rms, b.start_us)):
+                if item.rms < threshold or len(selected) >= 3:
+                    break
+                start, end = item.start_us, min(context.end_us, item.start_us + 1_200_000)
+                if end - start < 300_000 or any(
+                    abs(start - a) < profile.zoom_interval_us for a in selected
+                ):
+                    continue
+                selected.append(start)
+                decisions.append(
+                    EditingDecision(
+                        start_us=start,
+                        end_us=end,
+                        action=ZoomAction(
+                            scale=profile.max_zoom_scale,
+                            evidence_refs=[f"audio:{item.start_us}:{item.end_us}"],
+                            reason="Pico de energia PCM medido; zoom de ênfase solicitado, limitado pelo perfil. Não identifica emoção ou ação do jogo.",
+                        ),
+                    )
+                )
         if options.transitions:
             previous = context.start_us - 3_000_000
             for index, scene in enumerate(context.scenes):

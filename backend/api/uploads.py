@@ -170,6 +170,8 @@ def register_upload_routes(app, sessions, storage, settings, video_view):
             row = session.get(Video, video_id)
             row.checksum, row.bytes = checksum, size
             row.media_metadata = {"upload_complete": True, "authorization_declared": True}
+            from backend.services.retention import register_new
+            register_new(session, settings, row, owner, new_publication=True)
             return video_view(row)
 
     def _artifact(session, artifact_id, owner):
@@ -179,6 +181,8 @@ def register_upload_routes(app, sessions, storage, settings, video_view):
         )
         if artifact is None:
             raise DomainError("NOT_FOUND", "Artefato não encontrado.", 404)
+        from backend.services.retention import require_available
+        require_available(session, settings, artifact.storage_key)
         return artifact
 
     @app.get("/v1/artifacts/{artifact_id}/download-url")
@@ -194,6 +198,9 @@ def register_upload_routes(app, sessions, storage, settings, video_view):
     @app.api_route("/v1/storage/downloads/{token}", methods=["GET", "HEAD"])
     def local_download(token: str, owner: UUID = Depends(current_user)):
         claims = _token_claims(signer, token, "download", owner)
+        from backend.services.retention import require_available
+        with sessions() as session:
+            require_available(session, settings, claims["k"])
         path = storage.resolve(claims["k"])
         if not path.is_file():
             raise DomainError("ARTIFACT_MISSING", "Arquivo indisponível.", 404)

@@ -33,6 +33,9 @@ LIMITS = {
     "import_ip": (40, 3600),
     "export_account": (3, 86400),
     "account_delete_account": (5, 3600),
+    "billing_account": (10, 3600),
+    "bundle_prepare_account": (6, 3600),
+    "bundle_download_account": (6, 3600),
 }
 LIMITED = ("RATE_LIMITED", "Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.", 429)
 UNAVAILABLE = ("AUTH_UNAVAILABLE", "Entrada temporariamente indisponível.", 503)

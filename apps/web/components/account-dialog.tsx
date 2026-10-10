@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
 import type { AccountInfo } from "@/lib/types";
 import { AccountUsageSummary } from "./account-usage";
+import { MarketingPreferences } from "./marketing-preferences";
 import { Icon } from "./icons";
 import { useDialog } from "./use-dialog";
 
@@ -60,6 +61,7 @@ export function AccountDialog({account, onClose, onDeleted}: {account: AccountIn
     <div className="modal-header"><div><span className="eyebrow">SUA CONTA</span><h2 id="account-title">Minha conta</h2><p className="muted micro">{account.email}</p></div>
       <button className="icon-button" onClick={onClose} aria-label="Fechar minha conta"><Icon name="close"/></button></div>
     <AccountUsageSummary/>
+    <MarketingPreferences/>
     <form onSubmit={changePassword} className="account-section" aria-labelledby="account-password-title">
       <h3 id="account-password-title">Trocar a senha</h3>
       <label htmlFor="account-current">Senha atual</label><input id="account-current" type="password" autoComplete="current-password" required maxLength={256} value={current} onChange={event => setCurrent(event.target.value)}/>

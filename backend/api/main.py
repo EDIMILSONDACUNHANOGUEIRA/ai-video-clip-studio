@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import time
 from contextlib import asynccontextmanager
 from uuid import UUID, uuid4, uuid5
 
@@ -35,12 +36,13 @@ from backend.core.observability import configure_logging
 from backend.core.settings import Settings
 from backend.models import JobEvent, JobStep, MediaArtifact, ProcessingJob, Project, User, Video
 from backend.schemas.api import ProcessingCreate, ProjectCreate, SessionCreate
-from backend.services import quotas, rate_limit
+from backend.services import marketing, quotas, rate_limit, retention
 from backend.services.account_lifecycle import AccountPurger
 from backend.services.auto_edit import AutoEditCoordinator, auto_edit_view
 from backend.services.dispatcher import OutboxDispatcher
 from backend.services.imports import canonical_video_url
 from backend.services.jobs import JobService
+from backend.services.mail import MailQueue
 from backend.services.music_validation import QueuedMusicValidation
 from backend.services.realtime import register_realtime_routes
 from backend.services.uploads import validate_upload_label
@@ -113,6 +115,19 @@ def create_app(
     )
     # Accounts whose deletion was requested are purged in the background (cloud mode only).
     purger = AccountPurger(sessions, storage, jobs, settings) if settings.is_cloud else None
+    maintenance_last = 0.0
+
+    def commercial_maintenance():
+        nonlocal maintenance_last
+        now = time.monotonic()
+        if now - maintenance_last < settings.commercial_maintenance_seconds:
+            return
+        maintenance_last = now
+        if retention.enabled(settings):
+            retention.run_daily(sessions, settings, storage, notify=MailQueue(settings),
+                                dry_run=not settings.retention_delete_enabled)
+        if marketing.enabled(settings):
+            marketing.run_campaigns(sessions, settings)
 
     async def dispatch_loop():
         while True:
@@ -126,6 +141,15 @@ def create_app(
                 # The durable outbox remains pending. No exception text may expose a DSN.
                 pass
             await asyncio.sleep(settings.dispatcher_interval_seconds)
+
+    async def commercial_loop():
+        # Provider/SMTP/expiration work must never hold up the durable job dispatcher.
+        while True:
+            try:
+                await asyncio.to_thread(commercial_maintenance)
+            except Exception:
+                pass  # retry on a later bounded maintenance interval, without logging provider data
+            await asyncio.sleep(min(60, settings.commercial_maintenance_seconds))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -143,6 +167,7 @@ def create_app(
             engine.dispose()
             raise RuntimeError("Database not ready; run the documented migrations") from None
         task = asyncio.create_task(dispatch_loop()) if settings.dispatcher_enabled else None
+        commercial_task = asyncio.create_task(commercial_loop()) if settings.dispatcher_enabled and settings.commercial_enabled else None
         try:
             yield
         finally:
@@ -150,6 +175,10 @@ def create_app(
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
+            if commercial_task:
+                commercial_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await commercial_task
             engine.dispose()
 
     app = FastAPI(
@@ -331,6 +360,7 @@ def create_app(
                 video = session.get(Video, video_id)
                 video.checksum, video.bytes = obj.checksum, obj.size
                 video.media_metadata = {"upload_complete": True, "authorization_declared": True}
+                retention.register_new(session, settings, video, owner, new_publication=True)
                 result = video_view(video)
         except Exception as exc:
             with sessions.begin() as session:
@@ -396,6 +426,7 @@ def create_app(
                 raise DomainError("NOT_FOUND", "Vídeo não encontrado.", 404)
             if not video.media_metadata.get("upload_complete"):
                 raise DomainError("UPLOAD_INCOMPLETE", "Upload ainda não foi concluído.", 409)
+            retention.require_available(session, settings, video.storage_key)
         configuration = (
             {}
             if body.pipeline == "media_preparation"
@@ -530,6 +561,7 @@ def create_app(
             )
             if artifact is None:
                 raise DomainError("NOT_FOUND", "Artefato não encontrado.", 404)
+            retention.require_available(session, settings, artifact.storage_key)
             if storage.is_remote(artifact.storage_key):
                 # Object storage: the browser fetches the bytes directly (short signed URL).
                 signed = storage.presign_download(
@@ -575,6 +607,15 @@ def create_app(
     from backend.api.accounts import register_account_routes
 
     register_account_routes(app, settings, sessions)
+    from backend.api.administration import register_administration_routes
+    from backend.api.billing import register_billing_routes
+    from backend.api.marketing import register_marketing_routes
+    from backend.api.retention import register_retention_routes
+
+    register_billing_routes(app, settings, sessions)
+    register_retention_routes(app, settings, sessions, storage)
+    register_administration_routes(app, settings, sessions, storage)
+    register_marketing_routes(app, settings, sessions)
     from backend.api.health import register_health_routes
 
     register_health_routes(app, settings, sessions, storage)

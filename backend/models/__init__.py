@@ -1,4 +1,14 @@
 from backend.models.accounts import AccountToken, Plan, UsageRecord, UserQuota
+from backend.models.administration import (
+    AccountActivity,
+    AdminAuditEvent,
+    MarketingCampaign,
+    MarketingPreference,
+    ReengagementOffer,
+    SubscriptionHistory,
+    VisitEvent,
+)
+from backend.models.commercial import BillingAccount, BillingEvent, RetainedObject
 from backend.models.deletion import DeletionOperation
 from backend.models.editorial import (
     Clip,
@@ -26,6 +36,9 @@ from backend.models.entities import (
 from backend.models.music import MusicAsset
 
 __all__ = [
+    "BillingAccount", "BillingEvent", "RetainedObject", "AccountActivity", "AdminAuditEvent",
+    "MarketingCampaign", "MarketingPreference", "ReengagementOffer", "VisitEvent",
+    "SubscriptionHistory",
     "AccountToken",
     "Plan",
     "UsageRecord",

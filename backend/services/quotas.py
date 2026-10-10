@@ -48,8 +48,22 @@ def limits(session, settings, user_id: UUID, *, now: datetime | None = None) -> 
     """The account's plan with overrides applied and the current period (``None`` = unlimited)."""
     if not settings.is_cloud:
         return {**LOCAL_PLAN, "period_start": None, "period_end": None}
+    owner = session.get(User, user_id)
+    if owner is not None and owner.role == "admin":
+        return {**LOCAL_PLAN, "plan": "admin", "title": "Administrador (sem limites)",
+                "period_start": None, "period_end": None}
     quota = session.get(UserQuota, user_id)
-    plan = session.get(Plan, quota.plan_id if quota else settings.default_plan)
+    plan_id = quota.plan_id if quota else settings.default_plan
+    if getattr(settings, "commercial_enabled", False):
+        from backend.models.commercial import BillingAccount
+
+        account = session.get(BillingAccount, user_id)
+        if account and account.subscription_id and account.status not in {"free", "canceled", "incomplete_expired"}:
+            # A missing webhook cannot extend a paid period forever. Administrative grants are
+            # independent when there is no active provider-managed subscription.
+            plan_id = account.plan_id if (account.status == "active" and account.current_period_end
+                       and account.current_period_end > (now or utcnow())) else "free"
+    plan = session.get(Plan, plan_id)
     if plan is None:
         raise DomainError("PLAN_UNAVAILABLE", "O plano desta conta não está configurado.", 503)
     values = {field: getattr(quota, field) if quota is not None and getattr(quota, field) is not None
@@ -60,11 +74,14 @@ def limits(session, settings, user_id: UUID, *, now: datetime | None = None) -> 
 
 
 def storage_bytes(session, user_id: UUID) -> int:
+    from backend.models.commercial import RetainedObject
+
     total = 0
     for model in (Video, MusicAsset, MediaArtifact):
         total += session.scalar(
             select(func.coalesce(func.sum(model.bytes), 0)).join(Project, model.project_id == Project.id)
-            .where(Project.user_id == user_id)) or 0
+            .outerjoin(RetainedObject, model.storage_key == RetainedObject.storage_key)
+            .where(Project.user_id == user_id, RetainedObject.deleted_at.is_(None))) or 0
     return int(total)
 
 
@@ -92,6 +109,31 @@ def require(session, settings, user_id: UUID, field: str, amount: int = 1) -> No
     used = usage(session, user_id, current["period_start"])[field]
     if used + max(0, int(amount)) > limit:
         raise DomainError("QUOTA_EXCEEDED", MESSAGES[field], 429)
+
+
+def free_watermark(session, settings, user_id):
+    """Commercial behavior never changes the local renderer or an administrator's exports."""
+    if not settings.is_cloud or not getattr(settings, "commercial_enabled", False):
+        return False
+    return limits(session, settings, user_id)["plan"] == "free"
+
+
+def require_video_admission(session, settings, user_id, video_id, *, now=None):
+    """Three distinct sources first admitted to clip generation in a rolling 30-day window.
+
+    The caller holds the owner lock. Retries and additional edits of that same admitted source do
+    not consume another slot; failures still count as admitted work to bound free-tier abuse.
+    """
+    if not free_watermark(session, settings, user_id):
+        return
+    from backend.models import ProcessingJob
+
+    since = (now or utcnow()) - timedelta(days=30)
+    rows = session.execute(select(ProcessingJob.video_id, ProcessingJob.configuration).where(
+        ProcessingJob.owner_id == user_id, ProcessingJob.created_at >= since))
+    videos = {identity for identity, configuration in rows if (configuration or {}).get("pipeline") == "clips"}
+    if video_id not in videos and len(videos) >= 3:
+        raise DomainError("FREE_VIDEO_QUOTA", "O plano Free permite 3 vídeos a cada 30 dias. Edite uma fonte já admitida ou escolha um plano pago.", 429)
 
 
 def allows(session_factory, settings, user_id: UUID, field: str) -> bool:

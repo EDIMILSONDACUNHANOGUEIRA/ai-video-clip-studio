@@ -27,6 +27,26 @@ class Settings(BaseSettings):
     # Emails of the account flows (docs/ACCOUNTS.md). The API only queues them: the "mail" worker
     # holds the SMTP credentials and builds the links from STUDIO_PUBLIC_BASE_URL.
     email_enabled: bool = False
+    # Commercial features are explicit opt-ins. Existing installations retain their data and plans.
+    commercial_enabled: bool = False
+    billing_enabled: bool = False
+    stripe_test_secret_key: SecretStr = SecretStr("")
+    stripe_webhook_secret: SecretStr = SecretStr("")
+    stripe_pro_price_id: str | None = Field(default=None, max_length=100)
+    stripe_studio_price_id: str | None = Field(default=None, max_length=100)
+    retention_enabled: bool = False
+    retention_delete_enabled: bool = False
+    retention_source_hours: int = Field(default=48, ge=1, le=8760)
+    retention_edit_days: int = Field(default=7, ge=1, le=365)
+    retention_bundle_max_bytes: int = Field(default=2 * 1024**3, ge=1024, le=8 * 1024**3)
+    retention_bundle_max_items: int = Field(default=500, ge=1, le=5000)
+    administration_enabled: bool = False
+    marketing_enabled: bool = False
+    marketing_batch_size: int = Field(default=20, ge=1, le=100)
+    commercial_maintenance_seconds: int = Field(default=3600, ge=60, le=86400)
+    # Costs are optional operator estimates in cents; None means unknown, never zero.
+    estimated_cpu_cost_cents_per_hour: int | None = Field(default=None, ge=0)
+    estimated_gpu_cost_cents_per_hour: int | None = Field(default=None, ge=0)
     email_verification_hours: int = Field(default=24, ge=1, le=168)
     password_reset_minutes: int = Field(default=30, ge=5, le=240)
     email_change_hours: int = Field(default=24, ge=1, le=168)
@@ -103,6 +123,10 @@ class Settings(BaseSettings):
     clip_producer_enabled: bool = True
     clip_producer_timeout_seconds: int = Field(default=600, ge=1, le=1800)
     ai_editor_enabled: bool = True
+    moment_vision_enabled: bool = False
+    moment_vision_model: str = Field(default="", max_length=100)
+    moment_vision_model_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    moment_vision_timeout_seconds: int = Field(default=30, ge=1, le=120)
     # Independent director configuration does not silently enable semantic scoring.
     director_ollama_enabled: bool = False
     director_ollama_model: str = ""
@@ -196,7 +220,9 @@ class Settings(BaseSettings):
         return self.deployment_mode == "cloud"
 
     @field_validator("public_base_url", "turnstile_site_key", "turnstile_secret_key", "download_fetcher_url",
-                     "download_fetcher_token", mode="before")
+                     "download_fetcher_token", "moment_vision_model_sha256", "stripe_pro_price_id",
+                     "stripe_studio_price_id", "estimated_cpu_cost_cents_per_hour",
+                     "estimated_gpu_cost_cents_per_hour", mode="before")
     @classmethod
     def empty_is_unset(cls, value):
         # Compose passes unset optional variables as empty strings.

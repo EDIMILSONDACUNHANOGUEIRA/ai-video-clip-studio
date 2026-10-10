@@ -2,6 +2,24 @@
 const UUID = "[0-9a-fA-F-]{36}";
 const timelineExportRoute = new RegExp(`^v1/clips/${UUID}/timeline\\.otio$`);
 const routes: Array<[RegExp, string[]]> = [
+  [/^v1\/billing$/, ["GET"]],
+  [/^v1\/billing\/(checkout|portal|cancel|change)$/, ["POST"]],
+  [/^v1\/retention$/, ["GET"]],
+  [new RegExp(`^v1/retention/projects/${UUID}/bundle$`), ["POST"]],
+  [/^v1\/retention\/bundles\/[A-Za-z0-9_-]{50,2048}$/, ["GET"]],
+  [/^v1\/admin\/(config|dashboard|plans|audit)$/, ["GET"]],
+  [/^v1\/admin\/plans\/[a-z][a-z0-9_-]{1,39}$/, ["PUT"]],
+  [/^v1\/admin\/users$/, ["GET", "POST"]],
+  [new RegExp(`^v1/admin/users/${UUID}$`), ["PATCH"]],
+  [new RegExp(`^v1/admin/users/${UUID}/(grant|projects)$`), ["POST"]],
+  [new RegExp(`^v1/admin/projects/${UUID}/clips$`), ["POST"]],
+  [new RegExp(`^v1/admin/artifacts/${UUID}/download-url$`), ["POST"]],
+  [/^v1\/admin\/campaigns$/, ["GET", "POST"]],
+  [new RegExp(`^v1/admin/campaigns/${UUID}$`), ["PUT"]],
+  [/^v1\/account\/marketing$/, ["GET", "PUT"]],
+  [/^v1\/account\/(activity|visit)$/, ["POST"]],
+  [/^v1\/marketing\/unsubscribe$/, ["POST"]],
+  [new RegExp(`^v1/marketing/offers/${UUID}/(open|click)$`), ["POST"]],
   [/^v1\/storage\/usage$/, ["GET"]],
   [/^v1\/asset-providers$/, ["GET"]],
   [/^v1\/effects$/, ["GET"]],
@@ -197,7 +215,14 @@ export async function proxyRequest(
   const incomingQuery = new URL(request.url).searchParams;
   const acceptsRevision = (method === "POST" && /^v1\/clips\/.+\/renders$/.test(route)) || (method === "GET" && isTimelineExport);
   if (incomingQuery.getAll("revision").length > 1) return denied("INVALID_QUERY", 400);
+  const acceptsPagination = method === "GET" && /^v1\/admin\/(users|audit)$/.test(route);
+  if (["offset", "limit"].some(key => incomingQuery.getAll(key).length > 1)) return denied("INVALID_QUERY", 400);
   for (const [key, value] of incomingQuery) {
+    if (acceptsPagination && ["offset", "limit"].includes(key)) {
+      if (!/^(0|[1-9][0-9]{0,6})$/.test(value) || Number(value) > (key === "limit" ? 100 : 1_000_000)
+        || (key === "limit" && Number(value) < 1)) return denied("INVALID_QUERY", 400);
+      upstream.searchParams.set(key, value); continue;
+    }
     if (key !== "revision" || !acceptsRevision || !/^[1-9][0-9]{0,8}$/.test(value) || (isTimelineExport && Number(value) > 1_000_000)) {
       return denied("INVALID_QUERY", 400);
     }

@@ -9,10 +9,10 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
+from workers.mail import delivery
 from workers.mail.messages import MailRequest, compose
 from workers.mail.settings import MailSettings
 from workers.mail.transport import PermanentMailError, TransientMailError, deliver
-from workers.mail import delivery
 
 TOKEN = "A" * 20 + "b-_" + "9" * 20
 

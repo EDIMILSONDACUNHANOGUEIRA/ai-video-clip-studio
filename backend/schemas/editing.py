@@ -12,6 +12,8 @@ from pydantic import (
     model_validator,
 )
 
+from backend.schemas.moments import MomentEditingOptions
+
 Category = Literal[
     "podcast",
     "gameplay",
@@ -173,11 +175,14 @@ class EditingOptions(StrictModel):
     smart_captions: bool = False
     beat_sync: bool = False
     template_color: bool = False
+    moment_editing: MomentEditingOptions | None = None
 
     @model_serializer(mode="wrap")
     def compatible_options(self, handler):
         # Saved request hashes retain the original eight fields, even when nested.
         values = handler(self)
+        if self.moment_editing is None:
+            values.pop("moment_editing", None)
         for key in (
             "creative_presets",
             "local_visual_assets",

@@ -275,7 +275,7 @@ def prepare_editorial(
     renderer = ClipRenderer(
         FFmpegRunner(
             settings.ffmpeg_path, settings.ffprobe_path, remaining(settings.render_timeout_seconds)
-        ), landmark_service=face_service,
+        ), landmark_service=face_service, moment_settings=settings,
     )
 
     def verified_path(key, expected_checksum):
@@ -563,6 +563,9 @@ def prepare_editorial(
                 sounds=compiled.sounds if compiled else (),
                 visuals=compiled.visuals if compiled else (),
                 creative_effects=compiled.report.get("creative_effects") if compiled else None,
+                **({"moment_timeline": compiled.report["moment_timeline"]} if compiled and compiled.report.get("moment_timeline") else {}),
+                **({"moment_layout": compiled.report["moment_layout"]} if compiled and compiled.report.get("moment_layout") else {}),
+                **({"commercial_watermark": True} if configuration.get("commercial_watermark") else {}),
                 timeout=remaining(settings.render_timeout_seconds),
                 progress=lambda e: remaining(settings.render_timeout_seconds),
                 **(

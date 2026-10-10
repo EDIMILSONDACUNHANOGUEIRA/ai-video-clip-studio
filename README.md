@@ -16,6 +16,9 @@ O fluxo DirectorAgent → Tool Registry → ReviewerAgent produz planos tipados 
 - Código opcional de offload NVIDIA e B-roll generativo ComfyUI.
 - Modo local por token ou modo cloud por conta/e-mail/senha, isolamento por proprietário, planos e cotas.
 - Painéis de espaço, hardware e serviços; cancelamento de jobs.
+- Edição opcional por momentos: zoom, replay, transições, palavras-chave, reações, progresso e bipe com timestamps. Cada categoria oferece sugestões revisáveis; os efeitos começam desligados.
+- Administração opcional no modo cloud: usuários, planos, auditoria, métricas e suporte com acesso justificado.
+- Integração comercial opt-in: cobrança em ambiente de teste, exportação ZIP, retenção sem aplicação retroativa e campanhas com consentimentos separados.
 
 ## Executar localmente
 
@@ -43,6 +46,11 @@ Web: `http://127.0.0.1:3000/`. API: `http://127.0.0.1:8000/`. No modo local, a e
 - [Modelos e cache](docs/MODELS.md)
 - [GPU opcional](docs/GPU_WORKER.md)
 - [ComfyUI e geração](docs/GENERATIVE_COMFYUI.md)
+- [Edição por momentos e categoria](docs/MOMENT_EDITING.md)
+- [Cobrança e retenção](docs/COMMERCIAL.md)
+- [Administração e métricas](docs/ADMINISTRATION.md)
+- [Consentimentos e campanhas](docs/MARKETING.md)
+- [Resultados e limites desta entrega](docs/PRODUCT_RELEASE_20261010.md)
 
 ## Testes
 
@@ -60,6 +68,8 @@ Em `apps/web`, use `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm tes
 - QualityGate é técnico e amostral, sem certificação de qualidade estética ou precisão semântica.
 - Código, contratos e disponibilidade não comprovam inferência real. Os caminhos GPU/ComfyUI precisam dos pesos, capacidade e validação próprios.
 - FramePack/Wan-Move permanecem no catálogo, sem os nós necessários instalados.
+- A adaptação visual dos momentos exige modelo local de visão verificado e GPU autorizada. O modelo textual não substitui essa inferência.
+- Cobrança externa depende de configuração Stripe de teste; campanhas, expiração automática e administração ficam desligadas por padrão. Hospedagem, domínio e preços ainda dependem da configuração do operador.
 - As fontes, modelos, recursos de terceiros e saídas geradas têm condições de uso próprias. Licença de código não deve ser presumida como licença de pesos.
 
 ## Privacidade e licenças

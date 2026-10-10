@@ -69,6 +69,9 @@ def finalize_ai_report(report, result):
         output_duration_us=result["output_duration_us"],
         caption_cue_count=result["captions"]["cue_count"],
     )
+    if result.get("moment_editing") is not None:
+        compilation["moment_render"] = result["moment_editing"]
+        compilation["base_output_duration_us"] = compilation["moment_timeline"]["duration_us"]
     if compilation.get("tools"):
         codes = {item["decision"]: item["code"] for item in skipped}
         for call in compilation["tools"]["calls"]:
@@ -111,10 +114,15 @@ def _scene_globals(document, before, intent, report, plan, options, project_id, 
     from workers.ai_editor.asset_agents import MusicAgent
     from workers.ai_editor.scene_edit import next_crop_mode
 
-    restore_locked_fields(document, before, EditorLocks(
-        captions=intent != "better_captions", crop=intent != "change_framing",
-        audio=intent != "change_music",
-    ))
+    restore_locked_fields(
+        document,
+        before,
+        EditorLocks(
+            captions=intent != "better_captions",
+            crop=intent != "change_framing",
+            audio=intent != "change_music",
+        ),
+    )
     changes = []
     if intent == "change_framing":
         mode = next_crop_mode(before.get("crop_mode", "auto"))
@@ -122,7 +130,12 @@ def _scene_globals(document, before, intent, report, plan, options, project_id, 
         changes.append({"field": "crop_mode", "value": mode})
     elif intent == "change_music":
         music, selection = MusicAgent().choose(
-            document, project_id, sessions, plan.profile, enabled=True, replace=True,
+            document,
+            project_id,
+            sessions,
+            plan.profile,
+            enabled=True,
+            replace=True,
         )
         document.update(music)
         changes.append({"field": "music_asset_id", "code": selection.get("code")})
@@ -155,8 +168,12 @@ def _brand_captions(document, project_id, sessions):
     brand = BrandKit.model_validate(kit)
     if brand.caption_preset:
         document["caption_style"] = brand.caption_preset
-    return {"applied": True, "name": brand.name, "caption_preset": brand.caption_preset,
-            "colors_applied_at_render": True}
+    return {
+        "applied": True,
+        "name": brand.name,
+        "caption_preset": brand.caption_preset,
+        "colors_applied_at_render": True,
+    }
 
 
 def _beat_sync(document, compiled, plan, project_id, sessions, locks):
@@ -221,6 +238,8 @@ def prepare_ai_edit(
         document.pop("__history", None)
     before_ai = copy.deepcopy(document)
     smart_cut_report, lock_report, thumbnail_text = None, [], None
+    samples = None
+    vision_report = None
     try:
         locks = editor_locks(document)
         if new and not controls.get("source_plan_id"):
@@ -290,7 +309,10 @@ def prepare_ai_edit(
 
             if saved:
                 options, base_plan, _ = _load_plan(
-                    sessions, verified_path, saved["plan_artifact_id"], project_id,
+                    sessions,
+                    verified_path,
+                    saved["plan_artifact_id"],
+                    project_id,
                     target["clip_id"],
                 )
             elif scene_edit["intent"] in REQUIRES_BASE_PLAN:
@@ -319,7 +341,8 @@ def prepare_ai_edit(
                 document["start_us"], document["end_us"] = start, end
                 if document.get("captions"):
                     document["captions"] = [
-                        c for c in document["captions"]
+                        c
+                        for c in document["captions"]
                         if c["start_us"] >= start and c["end_us"] <= end
                     ]
         audio = None
@@ -364,26 +387,36 @@ def prepare_ai_edit(
                     ),
                     check=lambda: remaining(settings.analysis_timeout_seconds),
                     landmarks=VisualLandmarkService.from_settings(settings)
-                    if options.subject_aware_layout or (
+                    if options.subject_aware_layout
+                    or (
                         getattr(settings, "mediapipe_enabled", True)
                         and getattr(settings, "visual_offline_verified", False)
                         and getattr(settings, "mediapipe_face_model_path", None)
-                    ) else None,
+                    )
+                    else None,
                 )
             semantic = SemanticMediaIndexer.from_settings(
-                settings, create_storage(settings) if getattr(settings, "openclip_enabled", False) else None, project_id,
+                settings,
+                create_storage(settings) if getattr(settings, "openclip_enabled", False) else None,
+                project_id,
                 lambda: remaining(settings.analysis_timeout_seconds),
             )
             if samples is not None and getattr(settings, "openclip_enabled", False):
                 from backend.schemas.semantic_visual import SemanticVisualSummary
+
                 summary = SemanticVisualSummary.model_validate(
-                    semantic.describe_samples(samples.images, tuple(f.time_us for f in samples.context.frames))
+                    semantic.describe_samples(
+                        samples.images, tuple(f.time_us for f in samples.context.frames)
+                    )
                 )
                 samples = replace(
                     samples,
-                    context=VisualContext.model_validate({
-                        **samples.context.model_dump(), "semantic": summary.model_dump(),
-                    }),
+                    context=VisualContext.model_validate(
+                        {
+                            **samples.context.model_dump(),
+                            "semantic": summary.model_dump(),
+                        }
+                    ),
                 )
             understanding = VideoUnderstandingAgent().analyze(
                 context, visual=samples.context if samples else None, category=options.category
@@ -392,19 +425,77 @@ def prepare_ai_edit(
             director.timeout_seconds = min(
                 director.timeout_seconds, remaining(settings.analysis_timeout_seconds)
             )
-            visual_catalog = own_visual_catalog(
-                context, project_id, sessions, semantic_indexer=semantic,
-                verified_path=verified_path,
-            ) if options.local_visual_assets and not controls.get("visual_assets") else ()
+            visual_catalog = (
+                own_visual_catalog(
+                    context,
+                    project_id,
+                    sessions,
+                    semantic_indexer=semantic,
+                    verified_path=verified_path,
+                )
+                if options.local_visual_assets and not controls.get("visual_assets")
+                else ()
+            )
+            if options.moment_editing is not None:
+                from workers.ai_editor.moment_vision import MomentVisionAdapter
+
+                vision_report = MomentVisionAdapter(settings).suggest(
+                    images=samples.images if samples else (),
+                    catalog=visual_catalog,
+                    transcript_text=" ".join(
+                        segment.text
+                        for segment in context.segments
+                        if segment.start_us < context.end_us and segment.end_us > context.start_us
+                    ),
+                    check=lambda: remaining(settings.analysis_timeout_seconds),
+                )
+                selected_id = (vision_report.get("direction") or {}).get("broll_artifact_id")
+                if (
+                    selected_id
+                    and not controls.get("visual_assets")
+                    and not (locks and locks.broll)
+                ):
+                    asset = next(
+                        (item for item in visual_catalog if item.artifact_id == selected_id), None
+                    )
+                    if asset:
+                        for segment_index in asset.eligible_segment_indices:
+                            segment = context.segments[segment_index]
+                            start, end = (
+                                max(segment.start_us, context.start_us),
+                                min(segment.end_us, context.end_us),
+                            )
+                            end = min(
+                                end,
+                                start + min(2_000_000, (context.end_us - context.start_us) // 4),
+                            )
+                            if start < end:
+                                controls = {
+                                    **controls,
+                                    "visual_assets": [
+                                        {
+                                            "artifact_id": selected_id,
+                                            "start_us": start,
+                                            "end_us": end,
+                                        }
+                                    ],
+                                }
+                                vision_report["broll_application"] = (
+                                    "owned_asset_proposed_requires_compile_validation"
+                                )
+                                break
             if getattr(settings, "openclip_enabled", False):
                 from backend.schemas.semantic_visual import SemanticCatalogMatch
-                understanding = VideoUnderstanding.model_validate({
-                    **understanding.model_dump(),
-                    "semantic_catalog": [
-                        SemanticCatalogMatch.model_validate(item).model_dump()
-                        for item in semantic.catalog_report()
-                    ],
-                })
+
+                understanding = VideoUnderstanding.model_validate(
+                    {
+                        **understanding.model_dump(),
+                        "semantic_catalog": [
+                            SemanticCatalogMatch.model_validate(item).model_dump()
+                            for item in semantic.catalog_report()
+                        ],
+                    }
+                )
             if scene_edit:
                 from workers.ai_editor.scene_edit import intent_options
 
@@ -430,7 +521,8 @@ def prepare_ai_edit(
             from workers.ai_editor.thumbnail_text import ThumbnailTextAgent
 
             spoken = " ".join(
-                s.text for s in context.segments
+                s.text
+                for s in context.segments
                 if s.start_us < context.end_us and s.end_us > context.start_us
             )
             wants_thumbnails = bool((document.get("advanced") or {}).get("thumbnails"))
@@ -443,9 +535,13 @@ def prepare_ai_edit(
                 from workers.ai_editor.scene_edit import merge_scene
 
                 plan, options, scene_report = merge_scene(
-                    base_plan, plan, context,
-                    start_us=scene_edit["start_us"], end_us=scene_edit["end_us"],
-                    intent=scene_edit["intent"], options=options,
+                    base_plan,
+                    plan,
+                    context,
+                    start_us=scene_edit["start_us"],
+                    end_us=scene_edit["end_us"],
+                    intent=scene_edit["intent"],
+                    options=options,
                 )
                 directed = DirectorAgent.replay(plan)
         else:
@@ -501,6 +597,29 @@ def prepare_ai_edit(
             if item["type"] == "visual_asset"
             for action in [plan.timeline[item["decision"]].action]
         }
+        if vision_report and vision_report.get("broll_application"):
+            from workers.ai_editor.registry import project_interval
+
+            selected_id = (vision_report.get("direction") or {}).get("broll_artifact_id")
+            placements = controls.get("visual_assets", [])
+            valid = all(
+                len(project_interval(compiled.edl, p["start_us"], p["end_us"])) == 1
+                and project_interval(compiled.edl, p["start_us"], p["end_us"])[0][1]
+                - project_interval(compiled.edl, p["start_us"], p["end_us"])[0][0]
+                == p["end_us"] - p["start_us"]
+                for p in placements
+            )
+            if not valid:
+                controls = {**controls, "visual_assets": []}
+                vision_report["broll_application"] = "skipped_removed_interval"
+            else:
+                asset = next(item for item in visual_catalog if item.artifact_id == selected_id)
+                expected_assets[selected_id] = {
+                    "sha256": asset.sha256,
+                    "kind": asset.kind,
+                    "topic": asset.topic,
+                    "duration_us": asset.duration_us,
+                }
         visuals = compile_visuals(
             [*controls.get("visual_assets", []), *auto_visuals],
             compiled,
@@ -527,6 +646,82 @@ def prepare_ai_edit(
             .compile([*controls.get("creative_effects", []), *auto_creative], compiled.edl)
             .model_dump(mode="json")
         )
+        if options.moment_editing is not None:
+            from backend.schemas.moments import MomentAnalysis
+            from workers.ai_editor.moment_direction import compile_moment_timeline
+            from workers.ai_editor.moments import MomentDetector
+
+            if not new and stored.get("compilation", {}).get("moment_analysis"):
+                moment_analysis = MomentAnalysis.model_validate(
+                    stored["compilation"]["moment_analysis"]
+                )
+            else:
+                moment_analysis = MomentDetector().analyze(
+                    duration_us=duration,
+                    transcript=transcript,
+                    audio=audio,
+                    scenes=scenes,
+                    provider=director.provider
+                    if new and not controls.get("source_plan_id")
+                    else None,
+                    model=getattr(director.provider, "selected_model", director.model)
+                    if new and not controls.get("source_plan_id")
+                    else "",
+                    timeout_seconds=max(1, min(15, remaining(settings.analysis_timeout_seconds))),
+                    check=lambda: remaining(settings.analysis_timeout_seconds),
+                )
+            compiled.report["moment_analysis"] = moment_analysis.model_dump(mode="json")
+            moment_options = options.moment_editing
+            direction = (vision_report or {}).get("direction") or {}
+            if direction.get("title") and moment_options.hook and not moment_options.hook_text:
+                moment_options = moment_options.model_copy(update={"hook_text": direction["title"]})
+            moment_timeline = compile_moment_timeline(
+                moment_analysis,
+                moment_options,
+                edl=compiled.edl,
+                transcript=transcript,
+                category=plan.category.category,
+                allow_zoom=options.zoom and not (locks and locks.crop),
+                allow_transitions=options.transitions,
+                audio_locked=bool(locks and locks.audio),
+                captions_locked=bool(locks and locks.captions),
+            )
+            if direction.get("reaction") and moment_options.reactions:
+                from backend.schemas.moments import MomentTimeline
+
+                values = moment_timeline.model_dump(mode="json")
+                values["items"] = [
+                    {**item, "reaction": direction["reaction"]}
+                    if item["name"] == "reaction"
+                    else item
+                    for item in values["items"]
+                ]
+                moment_timeline = MomentTimeline.model_validate(values)
+            compiled.report["moment_timeline"] = moment_timeline.model_dump(mode="json")
+            compiled.report["moment_vision"] = (
+                vision_report
+                or (stored.get("compilation", {}).get("moment_vision") if not new else None)
+                or {"applied": False, "code": "NOT_REQUESTED"}
+            )
+            from workers.ai_editor.category_layout import detect_category_layout
+
+            if not new and stored.get("compilation", {}).get("moment_layout"):
+                compiled.report["moment_layout"] = stored["compilation"]["moment_layout"]
+                compiled.report["moment_layout_report"] = stored["compilation"].get(
+                    "moment_layout_report", {}
+                )
+            else:
+                layout, layout_report = detect_category_layout(
+                    plan.category.category,
+                    options.moment_editing,
+                    samples.context if samples else None,
+                    images=samples.images if samples else (),
+                    manual_crop=document.get("crop_mode", "auto"),
+                    crop_locked=bool(locks and locks.crop),
+                )
+                compiled.report["moment_layout_report"] = layout_report
+                if layout:
+                    compiled.report["moment_layout"] = layout.model_dump(mode="json")
         review = ReviewerAgent().review_compilation(
             plan,
             context,
@@ -551,6 +746,32 @@ def prepare_ai_edit(
             controls.get("disabled_decisions", []),
         )
         document.update(values)
+        if options.moment_editing is not None:
+            moment_options = options.moment_editing
+            if moment_options.color != "preserve":
+                advanced = dict(document.get("advanced") or {})
+                if advanced.get("color") is None:
+                    from backend.schemas.color import ColorProfile
+
+                    preset = {
+                        "cinema": "cinematic_soft",
+                        "vibrant": "vibrant",
+                        "vintage": "vintage",
+                    }[moment_options.color]
+                    document["advanced"] = {
+                        **advanced,
+                        "color": ColorProfile(preset=preset).model_dump(mode="json"),
+                    }
+                    agent_report["moment_color"] = {
+                        "requested": preset,
+                        "applied_at_render": False,
+                        "requires": "existing_enabled_ocio",
+                    }
+                else:
+                    agent_report["moment_color"] = {
+                        "applied": False,
+                        "code": "MANUAL_COLOR_PRESERVED",
+                    }
         from workers.ai_editor.asset_agents import MusicAgent
 
         music_document, music_selection = MusicAgent().choose(
@@ -568,18 +789,20 @@ def prepare_ai_edit(
                 subject_layout=options.subject_aware_layout,
                 speakers=bool((document.get("advanced") or {}).get("speaker_analysis")),
             )
-            smart_settings["keyword_emphasis"] = smart_settings["keyword_emphasis"] and options.caption_emphasis
+            smart_settings["keyword_emphasis"] = (
+                smart_settings["keyword_emphasis"] and options.caption_emphasis
+            )
             document["editor"] = with_editor(
                 document,
                 smart_captions=smart_settings,
             )
         elif new:
             editor = dict(document.get("editor") or {})
-            editor.pop("smart_captions",None)
+            editor.pop("smart_captions", None)
             if editor:
                 document["editor"] = editor
             else:
-                document.pop("editor",None)
+                document.pop("editor", None)
         brand_report = None
         if (document.get("editor") or {}).get("brand_kit"):
             brand_report = _brand_captions(document, project_id, sessions)
@@ -595,15 +818,22 @@ def prepare_ai_edit(
                 color_template["code"] = "NO_SAFE_COLOR_FOR_CATEGORY"
             else:
                 document["advanced"] = {**advanced, "color": profile_color}
-                color_template.update(applied=True, preset=profile_color["preset"],
-                                      code="TEMPLATE_COLOR_SELECTED")
+                color_template.update(
+                    applied=True, preset=profile_color["preset"], code="TEMPLATE_COLOR_SELECTED"
+                )
         beat_report = None
         if options.beat_sync:
             beat_report = _beat_sync(document, compiled, plan, project_id, sessions, locks)
         if scene_edit:
             agent_report["scene_edit"] = _scene_globals(
-                document, before_ai, scene_edit["intent"], scene_report, plan, options,
-                project_id, sessions,
+                document,
+                before_ai,
+                scene_edit["intent"],
+                scene_report,
+                plan,
+                options,
+                project_id,
+                sessions,
             )
         restored = restore_locked_fields(document, before_ai, locks)
         agent_report["editor_controls"] = {

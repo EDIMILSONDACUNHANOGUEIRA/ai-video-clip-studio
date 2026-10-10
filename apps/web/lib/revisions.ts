@@ -39,7 +39,7 @@ export function validateRevision(document: Revision, sourceDuration: number): st
 }
 
 export const advancedDefaults: AdvancedEditingOptions = {voice_enhancement:false,speaker_analysis:false,color:null,quality_review:false,thumbnails:false,object_tracking:false,segment_subject:false,subject_region:null,upscale:false,interpolate:false,thumbnail_presets:false,thumbnail_text:null};
-export const colorPresets: Record<ColorPreset,string> = {neutral:"Neutro",clean:"Clean",natural:"Natural",cinematic_soft:"Cinematic Soft",warm:"Quente",cold:"Frio",cool:"Frio suave",cinematic:"Cinemático",product:"Produto",podcast:"Podcast",vlog:"Vlog"};
+export const colorPresets: Record<ColorPreset,string> = {neutral:"Neutro",clean:"Clean",natural:"Natural",cinematic_soft:"Cinematic Soft",warm:"Quente",cold:"Frio",cool:"Frio suave",cinematic:"Cinemático",product:"Produto",podcast:"Podcast",vlog:"Vlog",vibrant:"Vibrante",vintage:"Vintage"};
 const plainText = (value: unknown, minimum: number, maximum: number) => typeof value === "string" && value.length >= minimum && value.length <= maximum && !/[\u0000-\u001f{}<>\\]/.test(value);
 export function validateAdvancedOptions(value: Revision["advanced"]): string | null {
   if (value == null) return null;
